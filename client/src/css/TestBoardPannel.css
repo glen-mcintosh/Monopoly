@@ -1,0 +1,84 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+}
+
+.side-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  width: 350px;
+  background-color: rgb(219, 210, 210);
+  color: white;
+  padding: 1rem;
+  box-sizing: border-box; 
+}
+
+.side-panel-title {
+  font-size: 2.5rem;
+  font-weight: bold;
+  margin-top: 0;
+  color: black;
+  margin-bottom: 1rem;
+}
+
+.side-panel-nav {
+  list-style-type: none;
+  padding: 0;
+  margin: 0;
+}
+
+.side-panel-nav li {
+  margin-bottom: 0.5rem;
+}
+
+.side-panel-nav a {
+  display: block;
+  color: white;
+  text-decoration: none;
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  transition: background-color 0.2s ease-in-out;
+}
+
+.side-panel-nav a:hover {
+  background-color: #374151;
+}
+
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap; 
+  gap: 10px; 
+  justify-content: center;
+  padding: 20px;
+  align-items: center;
+}
+
+.button-row span {
+  flex-basis: 100%;
+  text-align: center;
+  margin-bottom: 15px; 
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-family: sans-serif;
+  color: #333;
+}
+
+.button-row button {
+  background-color: #f0f0f0;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-family: sans-serif;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background-color 0.3s ease; 
+}
+
+.button-row button:hover {
+  background-color: #e0e0e0;
+}

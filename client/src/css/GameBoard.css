@@ -1,0 +1,119 @@
+
+
+
+
+ .game-board {
+  display: grid;
+  grid-template-columns: 2fr repeat(9, 1fr) 2fr; 
+  grid-template-rows: 2fr repeat(9, 1fr) 2fr;  
+  width: 90vmin;
+  height: 90vmin;
+  border: 5px solid #000;
+  box-sizing: border-box;
+  margin: 20px auto; 
+}
+
+.center-board {
+  grid-column: 2 / 11;
+  grid-row: 2 / 11;
+  background: #cde6d0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  font-weight: bold;
+  border: 3px solid #000;
+}
+
+.corner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  border: 2px solid #000;
+  text-align: center;
+  /* padding: 10px; */
+}
+
+.corner.bottom-left {
+  grid-column: 1 / 2;
+  grid-row: 11 / 12;
+}
+
+.corner.bottom-right {
+  grid-column: 11 / 12;
+  grid-row: 11 / 12;
+}
+
+.corner.top-right {
+  grid-column: 11 / 12;
+  grid-row: 1 / 2;
+}
+
+.corner.top-left {
+  grid-column: 1 / 2;
+  grid-row: 1 / 2;
+}
+
+
+.property-space {
+  background: #cde6d0;
+  border: 2px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  font-size: 0.7rem;
+}
+
+.bottom {
+  grid-row: 11 / 12;
+}
+.bottom.b1 { grid-column: 10 / 11; }
+.bottom.b2 { grid-column: 9 / 10; }
+.bottom.b3 { grid-column: 8 / 9; }
+.bottom.b4 { grid-column: 7 / 8; }
+.bottom.b5 { grid-column: 6 / 7; }
+.bottom.b6 { grid-column: 5 / 6; }
+.bottom.b7 { grid-column: 4 / 5; }
+.bottom.b8 { grid-column: 3 / 4; }
+.bottom.b9 { grid-column: 2 / 3; }
+
+.left {
+  grid-column: 1 / 2;
+}
+.left.l1 { grid-row: 10 / 11; }
+.left.l2 { grid-row: 9 / 10; }
+.left.l3 { grid-row: 8 / 9; }
+.left.l4 { grid-row: 7 / 8; }
+.left.l5 { grid-row: 6 / 7; }
+.left.l6 { grid-row: 5 / 6; }
+.left.l7 { grid-row: 4 / 5; }
+.left.l8 { grid-row: 3 / 4; }
+.left.l9 { grid-row: 2 / 3; }
+
+.top {
+  grid-row: 1 / 2;
+}
+.top.t1 { grid-column: 2 / 3; }
+.top.t2 { grid-column: 3 / 4; }
+.top.t3 { grid-column: 4 / 5; }
+.top.t4 { grid-column: 5 / 6; }
+.top.t5 { grid-column: 6 / 7; }
+.top.t6 { grid-column: 7 / 8; }
+.top.t7 { grid-column: 8 / 9; }
+.top.t8 { grid-column: 9 / 10; }
+.top.t9 { grid-column: 10 / 11; }
+
+.right {
+  grid-column: 11 / 12;
+}
+.right.r1 { grid-row: 2 / 3; }
+.right.r2 { grid-row: 3 / 4; }
+.right.r3 { grid-row: 4 / 5; }
+.right.r4 { grid-row: 5 / 6; }
+.right.r5 { grid-row: 6 / 7; }
+.right.r6 { grid-row: 7 / 8; }
+.right.r7 { grid-row: 8 / 9; }
+.right.r8 { grid-row: 9 / 10; }
+.right.r9 { grid-row: 10 / 11; }
