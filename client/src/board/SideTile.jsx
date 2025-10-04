@@ -28,7 +28,7 @@ const SideTile = ({ tile, playersOnTile }) => {
           style={{ backgroundColor: bannerColor }}
         ></div>
       )}
-      <div className="tile-name">{name}</div>
+      {/* <div className="tile-name">{name}</div> */}
     </div>
   );
 };
