@@ -1,6 +1,8 @@
 import React from 'react';
 import CornerTile from './CornerTile';
 import SideTile from './SideTile';
+import TreasureChestCards from './TreasureChestCards';
+import SurpriseCards from './SurpriseCards';
 import { boardConfig } from './BoardConfig';
 import { useGame } from '../context/GameContext';
 import '../css/GameBoard.css';
@@ -8,7 +10,6 @@ import '../css/GameBoard.css';
 const GameBoard = () => {
 
   const { playerPositions } = useGame();
-
 
   return (
     <div className="game-board">
@@ -35,7 +36,13 @@ const GameBoard = () => {
         );
       })}
 
-      <div className="center-board">Monopoly</div>
+      <div className="center-board">
+        <h1 className="board-title">Monopoly</h1>
+        <div className="card-decks">
+          <TreasureChestCards />
+          <SurpriseCards />
+        </div>
+      </div>
     </div>
   );
 };

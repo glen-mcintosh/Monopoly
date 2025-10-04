@@ -18,13 +18,13 @@ const CornerTile = ({ tile, playersOnTile }) => {
           ></div>
         ))}
       </div>
-      <div className="corner-label">{tile.name}</div>
+      {/* <div className="corner-label">{tile.name}</div> */}
       {tile.showJailBox && (
         <div
           className="jail-box"
           style={{ backgroundColor: tile.jailBoxColor }}
         >
-          <div>{tile.inner_label}</div>
+          {/* <div>{tile.inner_label}</div> */}
         </div>
       )}
     </div>

@@ -1,0 +1,30 @@
+
+.deck {
+  width: 100px;
+  height: 180px;
+  border: 2px dashed #000;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  text-align: center;
+  color: #fff;
+}
+
+.treasure-deck {
+  position: absolute;
+  transform-origin: center;
+  top: 20px;
+  left: 60px;
+  transform: rotate(-135deg);
+}
+
+.surprise-deck {
+  position: absolute;
+  transform-origin: center;
+  bottom: 20px;
+  right: 60px;
+  position: absolute;
+  transform: rotate(45deg);
+}
