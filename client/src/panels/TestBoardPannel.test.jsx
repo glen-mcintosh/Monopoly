@@ -18,7 +18,7 @@ test('shows accessible exact movement controls for each sample player at GO', ()
   setup();
   for (let id = 1; id <= 4; id++) {
     const group = screen.getByRole('region', { name: `Player ${id} preview controls` });
-    expect(within(group).getAllByRole('button')).toHaveLength(2);
+    expect(within(group).getAllByRole('button')).toHaveLength(4);
     expect(countInput(id)).toHaveValue(1);
     expect(currentSpace(id)).toHaveTextContent(/^GO$/);
   }
