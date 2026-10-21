@@ -3,7 +3,7 @@ import { useGame } from '../context/GameContext';
 import { boardConfig } from '../board/BoardConfig';
 import '../css/TestBoardPannel.css';
 
-const PlayerControls = ({ player, movePlayer, resetPlayer }) => {
+const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview }) => {
   const name = `Player ${player.id}`;
   const inputId = useId();
   const [spaces, setSpaces] = useState('1');
@@ -24,7 +24,7 @@ const PlayerControls = ({ player, movePlayer, resetPlayer }) => {
           aria-label={`Reset ${name} to GO`}>Reset to GO</button>
       </div>
       <p className="preview-position" role="status" aria-label={`${name} current space`}>
-        {boardConfig[player.position].name}
+        {player.isInJail ? 'Jail' : boardConfig[player.position].name}
       </p>
       <form className="preview-move-form" onSubmit={handleMove}>
         <label htmlFor={inputId}>Spaces to move</label>
@@ -36,12 +36,21 @@ const PlayerControls = ({ player, movePlayer, resetPlayer }) => {
         </div>
         <p id={`${inputId}-hint`} className="preview-move-hint">Forward by a positive whole number.</p>
       </form>
+      <div className="preview-jail-actions" role="group" aria-label={`${name} jail preview placement`}>
+        <span>Corner preview</span>
+        <div className="preview-player-actions">
+          <button type="button" onClick={() => setPlayerJailPreview(player.id, true)}
+            aria-label={`Place Player ${player.id} in Jail`}>In Jail</button>
+          <button type="button" onClick={() => setPlayerJailPreview(player.id, false)}
+            aria-label={`Place Player ${player.id} in Just Visiting`}>Just Visiting</button>
+        </div>
+      </div>
     </section>
   );
 };
 
 const TestBoardPannel = () => {
-  const { playerPositions, movePlayer, resetPlayer } = useGame();
+  const { playerPositions, movePlayer, resetPlayer, setPlayerJailPreview } = useGame();
 
   return (
     <aside className="board-preview-panel" aria-labelledby="board-preview-title">
@@ -51,7 +60,7 @@ const TestBoardPannel = () => {
       </header>
       <div className="preview-player-list">
         {playerPositions.map(player => (
-          <PlayerControls key={player.id} player={player} movePlayer={movePlayer} resetPlayer={resetPlayer} />
+          <PlayerControls key={player.id} player={player} movePlayer={movePlayer} resetPlayer={resetPlayer} setPlayerJailPreview={setPlayerJailPreview} />
         ))}
       </div>
     </aside>

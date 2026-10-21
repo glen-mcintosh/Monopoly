@@ -6,6 +6,8 @@ const labels = {
   chance: 'Chance', 'community-chest': 'Community Chest',
 };
 const descriptions = {
+  jail: 'The inner Jail area. Preview players placed in jail appear here.',
+  visiting: 'The area around Jail for players who are just visiting.',
   chance: 'Draw a card from the Chance deck.',
   'community-chest': 'Draw a card from the Community Chest deck.',
 };
