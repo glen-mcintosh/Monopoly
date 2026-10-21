@@ -29,7 +29,7 @@ const TestBoardPannel = () => {
     return (
         
         <div className="side-panel">
-            <h2 className="side-panel-title">Test Pannel</h2>
+            <h2 className="side-panel-title">Board Preview</h2>
                 <ButtonRow title={"Player 1 Move"} playerId={1}/>
                 <ButtonRow title={"Player 2 Move"} playerId={2}/>
                 <ButtonRow title={"Player 3 Move"} playerId={3}/>
