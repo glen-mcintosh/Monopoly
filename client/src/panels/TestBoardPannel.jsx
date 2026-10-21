@@ -1,42 +1,61 @@
-import React from "react";
-import { useGame } from "../context/GameContext"; 
+import React, { useId, useState } from 'react';
+import { useGame } from '../context/GameContext';
+import { boardConfig } from '../board/BoardConfig';
+import '../css/TestBoardPannel.css';
 
-import "./../css/TestBoardPannel.css"
+const PlayerControls = ({ player, movePlayer, resetPlayer }) => {
+  const name = `Player ${player.id}`;
+  const inputId = useId();
+  const [spaces, setSpaces] = useState('1');
+  const steps = Number(spaces);
+  const isValid = spaces.trim() !== '' && Number.isSafeInteger(steps) && steps > 0
+    && Number.isSafeInteger(steps + player.position);
 
-
-
-
-
-const ButtonRow = ({title, playerId}) => {
-
-const { movePlayer } = useGame();
+  const handleMove = event => {
+    event.preventDefault();
+    if (isValid) movePlayer(player.id, steps);
+  };
 
   return (
-    <div className="button-row">
-      <span>{title}</span>  
-      <button onClick={() => movePlayer(playerId, 0)}>Start</button>
-      <button onClick={() => movePlayer(playerId, 1)}>Move 1</button>
-      <button onClick={() => movePlayer(playerId, 6)}>Move 6</button>
-    </div>
+    <section className="preview-player" aria-label={`${name} preview controls`}>
+      <div className="preview-player-heading">
+        <h3><span className="preview-player-color" style={{ backgroundColor: player.color }} aria-hidden="true" />{name}</h3>
+        <button type="button" className="preview-reset" onClick={() => resetPlayer(player.id)}
+          aria-label={`Reset ${name} to GO`}>Reset to GO</button>
+      </div>
+      <p className="preview-position" role="status" aria-label={`${name} current space`}>
+        {boardConfig[player.position].name}
+      </p>
+      <form className="preview-move-form" onSubmit={handleMove}>
+        <label htmlFor={inputId}>Spaces to move</label>
+        <div className="preview-player-actions">
+          <input id={inputId} type="number" min="1" step="1" required inputMode="numeric"
+            value={spaces} onChange={event => setSpaces(event.target.value)}
+            aria-label={`${name} spaces to move`} aria-describedby={`${inputId}-hint`} />
+          <button type="submit" disabled={!isValid} aria-label={`Move ${name} forward`}>Move</button>
+        </div>
+        <p id={`${inputId}-hint`} className="preview-move-hint">Forward by a positive whole number.</p>
+      </form>
+    </section>
   );
-}
-
+};
 
 const TestBoardPannel = () => {
+  const { playerPositions, movePlayer, resetPlayer } = useGame();
 
-    
-
-    return (
-        
-        <div className="side-panel">
-            <h2 className="side-panel-title">Board Preview</h2>
-                <ButtonRow title={"Player 1 Move"} playerId={1}/>
-                <ButtonRow title={"Player 2 Move"} playerId={2}/>
-                <ButtonRow title={"Player 3 Move"} playerId={3}/>
-                <ButtonRow title={"Player 4 Move"} playerId={4}/>
-            <ul className="side-panel-nav"/> 
-        </div>
-    );
+  return (
+    <aside className="board-preview-panel" aria-labelledby="board-preview-title">
+      <header className="board-preview-header">
+        <h2 id="board-preview-title">Board Preview</h2>
+        <p>Move tokens freely to inspect the board.</p>
+      </header>
+      <div className="preview-player-list">
+        {playerPositions.map(player => (
+          <PlayerControls key={player.id} player={player} movePlayer={movePlayer} resetPlayer={resetPlayer} />
+        ))}
+      </div>
+    </aside>
+  );
 };
 
 export default TestBoardPannel;

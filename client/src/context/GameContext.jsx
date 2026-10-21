@@ -28,9 +28,17 @@ export const GameProvider = ({ children }) => {
         });
     };
 
+    // Preview-only placement: reset the chosen token without advancing it.
+    const resetPlayer = (playerId) => {
+        setPlayerPositions(prevPositions => prevPositions.map(player =>
+            player.id === playerId ? { ...player, position: 0 } : player
+        ));
+    };
+
     const value = {
         playerPositions,
         movePlayer,
+        resetPlayer,
     };
 
     return (
