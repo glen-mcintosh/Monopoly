@@ -1,22 +1,17 @@
 import React from 'react';
 import Modal from '../display/Modal';
+import PlayerToken, { describePlayers } from './PlayerToken';
 import TileDetails from '../display/TileDetails';
 import useTilePreview from '../display/useTilePreview';
 import '../css/Tile.css';
-
-const PlayerPiece = ({ player, area, index }) => (
-  <div className="player-piece" role="img" aria-label={`Player ${player.id}: ${area}`}
-    title={`Player ${player.id}: ${area}`}
-    style={{ backgroundColor: player.color, '--visitor-slot': index }} />
-);
 
 const JailRegion = ({ name, className, style, players }) => {
   const { triggerProps, modalProps } = useTilePreview();
   return (
     <>
-      <div {...triggerProps} className={className} style={style} aria-label={`View ${name} details`}>
-        <div className="jail-region-tokens">
-          {players.map((player, index) => <PlayerPiece key={player.id} player={player} area={name} index={index} />)}
+      <div {...triggerProps} className={className} style={style} aria-label={`View ${name} details`} aria-description={describePlayers(players)}>
+        <div className={`jail-region-tokens ${name === 'Jail' ? 'token-grid' : ''}`}>
+          {players.map((player, index) => <PlayerToken key={player.id} player={player} location={name} style={{ '--visitor-slot': index }} />)}
         </div>
       </div>
       <Modal {...modalProps}><TileDetails tile={{ name, type: name === 'Jail' ? 'jail' : 'visiting' }} /></Modal>
@@ -35,9 +30,9 @@ const CornerTile = ({ tile, playersOnTile = [] }) => (
           players={playersOnTile.filter(player => player.isInJail)} />
       </>
     ) : (
-      <div className="player-piece-container">
+      <div className="player-piece-container token-grid">
         {playersOnTile.map(player => (
-          <div key={player.id} className="player-piece" style={{ backgroundColor: player.color }} title={`Player ${player.id}`} />
+          <PlayerToken key={player.id} player={player} location={tile.name} />
         ))}
       </div>
     )}

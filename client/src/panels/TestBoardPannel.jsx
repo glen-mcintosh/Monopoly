@@ -1,10 +1,11 @@
 import React, { useId, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { boardConfig } from '../board/BoardConfig';
+import PlayerToken, { playerName } from '../board/PlayerToken';
 import '../css/TestBoardPannel.css';
 
 const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview }) => {
-  const name = `Player ${player.id}`;
+  const name = playerName(player);
   const inputId = useId();
   const [spaces, setSpaces] = useState('1');
   const steps = Number(spaces);
@@ -19,7 +20,7 @@ const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview 
   return (
     <section className="preview-player" aria-label={`${name} preview controls`}>
       <div className="preview-player-heading">
-        <h3><span className="preview-player-color" style={{ backgroundColor: player.color }} aria-hidden="true" />{name}</h3>
+        <h3><PlayerToken player={player} decorative />{name}</h3>
         <button type="button" className="preview-reset" onClick={() => resetPlayer(player.id)}
           aria-label={`Reset ${name} to GO`}>Reset to GO</button>
       </div>

@@ -109,23 +109,21 @@
 
 .player-piece-container {
   position: absolute;
-  top: 5px;
-  left: 5px;
-  right: 5px;
-  display: flex;
-  flex-wrap: wrap;
+  inset: 8%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  justify-content: center;
+  place-items: center;
   z-index: 10;
+  pointer-events: none;
 }
 
-.player-piece {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid white;
-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
-}
+/* Occupied spaces keep tokens clear of the property color stripe. */
+.banner-parent-top .player-piece-container { top: 33%; }
+.banner-parent-bottom .player-piece-container { bottom: 33%; }
+.banner-parent-left .player-piece-container { left: 33%; }
+.banner-parent-right .player-piece-container { right: 33%; }
 
 /* The visiting hit area is an L; the orange jail box keeps its existing geometry. */
 .jail-region { cursor: pointer; }
@@ -144,7 +142,6 @@
   height: 80%;
   gap: 3px;
 }
-.jail-box .player-piece { width: min(20px, 100%); height: auto; max-height: 100%; aspect-ratio: 1; box-sizing: border-box; }
 .visiting-region .player-piece {
   position: absolute;
   left: 17.5%;
@@ -154,7 +151,7 @@
   height: auto;
   aspect-ratio: 1;
   box-sizing: border-box;
-  border-width: clamp(1px, .2vmin, 2px);
+  border-width: 1px;
 }
 .visiting-region .player-piece:nth-child(3) { left: 50%; top: 82.5%; }
 .visiting-region .player-piece:nth-child(4) { left: 82.5%; top: 82.5%; }
