@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useState, useContext, useEffect } from 'react';
 import { boardConfig } from '../board/BoardConfig'; 
 
 const GameContext = createContext();
@@ -8,7 +8,7 @@ export const useGame = () => {
     return useContext(GameContext);
 };
 
-export const GameProvider = ({ children }) => {
+export const GameProvider = ({ children, profiles }) => {
 
     const [playerPositions, setPlayerPositions] = useState([
         { id: 1, position: 0, isInJail: false, color: '#f44336' },
@@ -16,6 +16,23 @@ export const GameProvider = ({ children }) => {
         { id: 3, position: 0, isInJail: false, color: '#4caf50' },
         { id: 4, position: 0, isInJail: false, color: '#ffeb3b' },
     ]);
+
+    useEffect(() => {
+        if (!Array.isArray(profiles)) return;
+        setPlayerPositions(previous => {
+            if (!profiles.length) {
+                if (!previous.some(player => player.userId)) return previous;
+                return [1, 2, 3, 4].map((id, index) => ({ id, position: 0, isInJail: false, color: ['#f44336', '#2196f3', '#4caf50', '#ffeb3b'][index] }));
+            }
+            return profiles.map((profile, index) => {
+                const prior = previous.find(player => player.userId === profile.userId);
+                const id = profile.number || index + 1;
+                return { position: 0, isInJail: false, ...prior, id, userId: profile.userId,
+                    displayName: profile.displayName,
+                    color: profile.color || ['#f44336', '#2196f3', '#4caf50', '#ffeb3b'][(id - 1) % 4] };
+            });
+        });
+    }, [profiles]);
 
     const movePlayer = (playerId, steps) => {
         setPlayerPositions(prevPositions => {

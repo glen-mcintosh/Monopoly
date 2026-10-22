@@ -63,6 +63,10 @@ public class LobbyWebSocketTest {
             }
             throw new AssertionError("Timed out waiting for " + type);
         }
+        void profile(String type, String id, String name) {
+            raw(new Gson().toJson(Map.of("type", type, "payload", Map.of("userId", id, "displayName", name))));
+        }
+        JsonArray profiles(int count) throws Exception { return await("lobbyProfiles", value -> value.getAsJsonArray().size() == count).getAsJsonArray(); }
         void roster(int count) throws Exception { await("lobbyUpdate", value -> value.getAsJsonArray().size() == count); }
         void joined(String id) throws Exception { await("lobbyStatus", value -> !value.getAsJsonObject().get("userId").isJsonNull() && value.getAsJsonObject().get("userId").getAsString().equals(id)); }
         void close() throws Exception { socket.sendClose(1000, "refresh").join(); assertTrue(closed.await(3, TimeUnit.SECONDS)); }
@@ -117,5 +121,35 @@ public class LobbyWebSocketTest {
         a.await("lobbyStatus", value -> value.getAsJsonObject().get("userId").isJsonNull());
         a.roster(0); observer.roster(0);
         a.send("joinLobby", "a"); a.joined("a"); a.roster(1);
+    }
+
+    @Test public void namesAndCanonicalColorsBroadcastOverRealSockets() throws Exception {
+        start(false, 1000);
+        Peer a = peer(); Peer observer = peer();
+        a.profile("joinLobby", "generated-a", "Alice"); a.joined("generated-a");
+        JsonObject first = observer.profiles(1).get(0).getAsJsonObject();
+        String color = first.get("color").getAsString();
+        assertTrue(LobbyService.COLORS.contains(color));
+        a.profile("updateProfile", "generated-a", "Renamed"); a.joined("generated-a");
+        JsonObject changed = observer.await("lobbyProfiles", value -> value.getAsJsonArray().get(0).getAsJsonObject().get("displayName").getAsString().equals("Renamed")).getAsJsonArray().get(0).getAsJsonObject();
+        assertEquals("generated-a", changed.get("userId").getAsString());
+        assertEquals(color, changed.get("color").getAsString());
+    }
+    @Test public void refreshRestoresTheChosenNameAndAssignedColor() throws Exception {
+        start(false, 1000);
+        Peer a = peer(); a.profile("joinLobby", "saved", "Alice");
+        JsonObject joined = a.await("lobbyStatus", value -> !value.getAsJsonObject().get("userId").isJsonNull()).getAsJsonObject();
+        String color = joined.getAsJsonObject("profile").get("color").getAsString();
+        a.close();
+        Peer refreshed = peer(); refreshed.send("identifyPlayer", "saved");
+        JsonObject status = refreshed.await("lobbyStatus", value -> !value.getAsJsonObject().get("userId").isJsonNull()).getAsJsonObject();
+        assertEquals("Alice", status.getAsJsonObject("profile").get("displayName").getAsString());
+        assertEquals(color, status.getAsJsonObject("profile").get("color").getAsString());
+    }
+    @Test public void blankNameJoinsWithGeneratedId() throws Exception {
+        start(false, 1000);
+        Peer a = peer(); a.profile("joinLobby", "saved", " ");
+        JsonObject status = a.await("lobbyStatus", value -> !value.getAsJsonObject().get("userId").isJsonNull()).getAsJsonObject();
+        assertEquals("saved", status.getAsJsonObject("profile").get("displayName").getAsString());
     }
 }

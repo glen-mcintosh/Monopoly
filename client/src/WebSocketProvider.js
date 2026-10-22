@@ -4,7 +4,10 @@ const WSContext = createContext(null);
 
 export const WebSocketProvider = ({ url, children }) => {
   const ws = useRef(null);
+  const identity = useRef(null);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
+  const [players, setPlayers] = useState([]);
+  const [hasProfileSnapshot, setHasProfileSnapshot] = useState(false);
   const subscribers = useRef(new Map());
 
   useEffect(() => {
@@ -31,6 +34,15 @@ export const WebSocketProvider = ({ url, children }) => {
         attempts = 0;
         clearTimeout(retryTimer);
         retryTimer = undefined;
+        // Resume membership on board routes as well as the lobby.
+        let userId = identity.current;
+        if (!userId) {
+          try { userId = localStorage.getItem('monopoly.playerId'); } catch { /* Storage is optional. */ }
+        }
+        if (/^user-[a-z0-9]{8}$/i.test(userId || '')) {
+          identity.current = userId;
+          socket.send(JSON.stringify({ type: 'identifyPlayer', payload: { userId } }));
+        }
         setConnectionStatus('connected');
       };
       socket.onclose = () => { if (isCurrent()) scheduleRetry(); };
@@ -43,6 +55,10 @@ export const WebSocketProvider = ({ url, children }) => {
         if (!isCurrent()) return;
         try {
           const { type, payload } = JSON.parse(event.data);
+          if (type === 'lobbyProfiles' && Array.isArray(payload)) {
+            setPlayers(payload.filter(player => player && typeof player.userId === 'string' && typeof player.displayName === 'string' && typeof player.color === 'string'));
+            setHasProfileSnapshot(true);
+          }
           subscribers.current.get(type)?.forEach(callback => callback(payload));
         } catch (error) {
           console.error('Failed to handle WebSocket message', error);
@@ -69,6 +85,7 @@ export const WebSocketProvider = ({ url, children }) => {
     if (ws.current?.readyState !== WebSocket.OPEN) return false;
     try {
       ws.current.send(JSON.stringify({ type, payload }));
+      if (['identifyPlayer', 'joinLobby'].includes(type) && typeof payload?.userId === 'string') identity.current = payload.userId;
       return true;
     } catch {
       return false;
@@ -88,7 +105,7 @@ export const WebSocketProvider = ({ url, children }) => {
   }, []);
 
   return (
-    <WSContext.Provider value={{ connectionStatus, isConnected: connectionStatus === 'connected', sendMessage, subscribe }}>
+    <WSContext.Provider value={{ players, hasProfileSnapshot, connectionStatus, isConnected: connectionStatus === 'connected', sendMessage, subscribe }}>
       {children}
     </WSContext.Provider>
   );
@@ -99,3 +116,6 @@ export const useWebSocket = () => {
   if (!context) throw new Error('useWebSocket must be used within WebSocketProvider');
   return context;
 };
+
+// Standalone board previews can render without a WebSocket provider.
+export const useOptionalWebSocket = () => useContext(WSContext);

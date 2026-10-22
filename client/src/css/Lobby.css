@@ -40,3 +40,11 @@
 .lobby-dev-tools button:disabled { opacity: .65; cursor: not-allowed; }
 .lobby-screen button:focus-visible, .lobby-screen summary:focus-visible { outline: 3px solid #24382b; outline-offset: 3px; }
 @media (max-width: 480px) { .lobby-screen { padding: 16px 12px; } .lobby-card { padding: 20px; } .lobby-header h1 { font-size: 26px; } }
+
+.lobby-roster-heading { margin-top: 24px; }
+.lobby-profile { margin-top: 24px; }
+.lobby-profile > label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.lobby-profile > input { width: 100%; min-height: 44px; border: 1px solid #cbd6cd; border-radius: 8px; padding: 10px 12px; color: #24382b; background: #fff; font: inherit; }
+.lobby-profile > input:focus-visible { outline: 3px solid #24382b; outline-offset: 2px; }
+.player-avatar { display: inline-flex; flex: 0 0 32px; width: 32px; height: 32px; }
+.player-avatar svg { display: block; width: 100%; height: 100%; }

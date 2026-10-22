@@ -147,7 +147,7 @@
   left: 17.5%;
   top: calc(17.5% + var(--visitor-slot) * 32.5%);
   transform: translate(-50%, -50%);
-  width: min(20px, 22%);
+  width: min(24px, 26%);
   height: auto;
   aspect-ratio: 1;
   box-sizing: border-box;

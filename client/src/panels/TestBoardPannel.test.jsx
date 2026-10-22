@@ -80,3 +80,12 @@ test.each(['', '0', '-1', '1.5', '1e20'])('rejects invalid movement amount %p', 
   fireEvent.submit(countInput(1).closest('form'));
   expect(currentSpace(1)).toHaveTextContent(/^GO$/);
 });
+
+test('a new player in a reused seat starts with fresh movement controls', () => {
+  const profile = { userId: 'first', number: 1, displayName: 'Alice', color: '#f44336' };
+  const view = render(<GameProvider profiles={[profile]}><TestBoardPannel /></GameProvider>);
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '30' } });
+  view.rerender(<GameProvider profiles={[{ ...profile, userId: 'second', displayName: 'Bob' }]}><TestBoardPannel /></GameProvider>);
+  expect(screen.getByRole('spinbutton')).toHaveValue(1);
+  expect(screen.getByRole('status')).toHaveTextContent('GO');
+});

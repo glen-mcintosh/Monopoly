@@ -13,6 +13,7 @@ import java.util.concurrent.*;
 public final class LobbyService implements AutoCloseable {
     public interface Connection { void send(String message) throws IOException; }
     private static final int CAPACITY = 4;
+    public static final List<String> COLORS = List.of("#f44336", "#2196f3", "#4caf50", "#ffeb3b");
     private final Gson gson = new GsonBuilder().serializeNulls().create();
     private final LinkedHashMap<String, Seat> seats = new LinkedHashMap<>();
     private final Map<Connection, String> connections = new HashMap<>();
@@ -24,6 +25,9 @@ public final class LobbyService implements AutoCloseable {
         final Set<Connection> tabs = new HashSet<>();
         ScheduledFuture<?> expiry;
         long generation;
+        String displayName;
+        String color;
+        int number;
     }
 
     public LobbyService(long graceMillis, boolean developmentTools) {
@@ -38,6 +42,16 @@ public final class LobbyService implements AutoCloseable {
     }
 
     public synchronized List<String> players() { return List.copyOf(seats.keySet()); }
+
+    public synchronized List<Map<String, Object>> profiles() {
+        List<Map<String, Object>> result = new ArrayList<>();
+        seats.forEach((userId, seat) -> result.add(profile(userId, seat)));
+        return result;
+    }
+
+    private Map<String, Object> profile(String userId, Seat seat) {
+        return Map.of("userId", userId, "displayName", seat.displayName, "color", seat.color, "number", seat.number);
+    }
 
     public synchronized void connect(Connection connection) {
         if (connections.containsKey(connection)) return;
@@ -76,8 +90,9 @@ public final class LobbyService implements AutoCloseable {
             if (rawPayload == null || !rawPayload.isJsonObject()) throw new IllegalArgumentException();
             JsonObject payload = rawPayload.getAsJsonObject();
             switch (type) {
-                case "joinLobby": join(connection, playerId(payload), false); break;
-                case "identifyPlayer": join(connection, playerId(payload), true); break;
+                case "joinLobby": join(connection, playerId(payload), false, payload); break;
+                case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
+                case "updateProfile": updateProfile(connection, playerId(payload), payload); break;
                 case "clearLobby":
                     if (!developmentTools) error(connection, "DEV_TOOLS_DISABLED", "Lobby reset is disabled on this server.", type);
                     else clear();
@@ -100,7 +115,7 @@ public final class LobbyService implements AutoCloseable {
         return id;
     }
 
-    private void join(Connection connection, String userId, boolean resumeOnly) {
+    private void join(Connection connection, String userId, boolean resumeOnly, JsonObject payload) {
         String previous = connections.get(connection);
         if (previous != null && !previous.equals(userId)) {
             error(connection, "ALREADY_JOINED", "This connection already belongs to another player.", resumeOnly ? "identifyPlayer" : "joinLobby");
@@ -117,7 +132,18 @@ public final class LobbyService implements AutoCloseable {
                 error(connection, "LOBBY_FULL", "The lobby is full. Wait for a seat to become available and try again.", "joinLobby");
                 return;
             }
+            int number = 1;
+            Set<Integer> usedNumbers = new HashSet<>();
+            for (Seat occupied : seats.values()) usedNumbers.add(occupied.number);
+            while (usedNumbers.contains(number)) number++;
+            String displayName = payload.has("displayName") ? optionalString(payload, "displayName") : userId;
+            if (!validateName(connection, displayName, "joinLobby")) return;
             seat = new Seat();
+            seat.displayName = displayName.strip().isEmpty() ? userId : displayName.strip();
+            List<String> availableColors = new ArrayList<>(COLORS);
+            for (Seat occupied : seats.values()) availableColors.remove(occupied.color);
+            seat.color = availableColors.get(ThreadLocalRandom.current().nextInt(availableColors.size()));
+            seat.number = number;
             seats.put(userId, seat);
         }
         seat.generation++;
@@ -125,6 +151,34 @@ public final class LobbyService implements AutoCloseable {
         seat.tabs.add(connection);
         connections.put(connection, userId);
         status(connection);
+        broadcast();
+    }
+
+    private String optionalString(JsonObject payload, String key) {
+        JsonElement value = payload.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() ? value.getAsString() : null;
+    }
+
+    private boolean validateName(Connection connection, String name, String requestType) {
+        if (name == null || name.strip().codePointCount(0, name.strip().length()) > 24
+                || name.codePoints().anyMatch(Character::isISOControl)) {
+            error(connection, "INVALID_NAME", "Use a display name of up to 24 characters without control characters.", requestType);
+            return false;
+        }
+        return true;
+    }
+
+    private void updateProfile(Connection connection, String userId, JsonObject payload) {
+        if (!userId.equals(connections.get(connection)) || !seats.containsKey(userId)) {
+            error(connection, "NOT_JOINED", "Join the lobby before editing your profile.", "updateProfile");
+            return;
+        }
+        String name = payload.has("displayName") ? optionalString(payload, "displayName") : userId;
+        if (!validateName(connection, name, "updateProfile")) return;
+        Seat seat = seats.get(userId);
+        seat.displayName = name.strip().isEmpty() ? userId : name.strip();
+        // Every tab for this identity adopts the same server-confirmed profile.
+        for (Connection tab : List.copyOf(seat.tabs)) status(tab);
         broadcast();
     }
 
@@ -140,9 +194,15 @@ public final class LobbyService implements AutoCloseable {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("userId", connections.get(connection));
         payload.put("developmentTools", developmentTools);
+        String userId = connections.get(connection);
+        payload.put("profile", userId == null ? null : profile(userId, seats.get(userId)));
         send(connection, "lobbyStatus", payload);
     }
-    private void snapshot(Connection connection) { send(connection, "lobbyUpdate", players()); }
+    private void snapshot(Connection connection) {
+        // Publish names and colors before the ID roster to avoid a raw-ID flash.
+        send(connection, "lobbyProfiles", profiles());
+        send(connection, "lobbyUpdate", players());
+    }
     private void broadcast() {
         for (Connection connection : List.copyOf(connections.keySet())) snapshot(connection);
     }
