@@ -8,27 +8,60 @@ export const WebSocketProvider = ({ url, children }) => {
   const subscribers = useRef(new Map());
 
   useEffect(() => {
-    setConnectionStatus('connecting');
-    const socket = new WebSocket(url);
-    ws.current = socket;
-    socket.onopen = () => setConnectionStatus('connected');
-    socket.onclose = () => setConnectionStatus('disconnected');
-    socket.onerror = () => setConnectionStatus('disconnected');
-    socket.onmessage = event => {
-      try {
-        const { type, payload } = JSON.parse(event.data);
-        subscribers.current.get(type)?.forEach(callback => callback(payload));
-      } catch (error) {
-        console.error('Failed to handle WebSocket message', error);
-      }
+    let stopped = false;
+    let retryTimer;
+    let attempts = 0;
+    const scheduleRetry = () => {
+      if (stopped || retryTimer) return;
+      setConnectionStatus('disconnected');
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        connect();
+      }, Math.min(1000 * 2 ** attempts++, 8000));
     };
+    const connect = () => {
+      if (stopped) return;
+      setConnectionStatus('connecting');
+      let socket;
+      try { socket = new WebSocket(url); } catch { scheduleRetry(); return; }
+      ws.current = socket;
+      const isCurrent = () => !stopped && ws.current === socket;
+      socket.onopen = () => {
+        if (!isCurrent()) return;
+        attempts = 0;
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+        setConnectionStatus('connected');
+      };
+      socket.onclose = () => { if (isCurrent()) scheduleRetry(); };
+      socket.onerror = () => {
+        if (!isCurrent()) return;
+        scheduleRetry();
+        socket.close();
+      };
+      socket.onmessage = event => {
+        if (!isCurrent()) return;
+        try {
+          const { type, payload } = JSON.parse(event.data);
+          subscribers.current.get(type)?.forEach(callback => callback(payload));
+        } catch (error) {
+          console.error('Failed to handle WebSocket message', error);
+        }
+      };
+    };
+    connect();
     return () => {
-      socket.onopen = null;
-      socket.onclose = null;
-      socket.onerror = null;
-      socket.onmessage = null;
-      socket.close();
-      if (ws.current === socket) ws.current = null;
+      stopped = true;
+      clearTimeout(retryTimer);
+      const socket = ws.current;
+      if (socket) {
+        socket.onopen = null;
+        socket.onclose = null;
+        socket.onerror = null;
+        socket.onmessage = null;
+        socket.close();
+      }
+      ws.current = null;
     };
   }, [url]);
 
