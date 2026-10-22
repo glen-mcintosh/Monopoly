@@ -21,7 +21,7 @@
 .preview-player { min-width: 0; padding: 12px; border: 1px solid #e1e6df; border-radius: 10px; }
 .preview-player-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .preview-player-heading h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; line-height: 1.4; white-space: nowrap; }
-.preview-player-color { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #00000026; }
+.preview-player-heading .player-piece { width: 18px; height: 18px; }
 .preview-position { min-height: 2.8em; margin: 2px 0 8px; color: #617365; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .preview-move-form label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
 .preview-move-form input { min-width: 0; width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd6cd; border-radius: 7px; background: #fff; color: #24382b; font: inherit; font-size: 16px; }

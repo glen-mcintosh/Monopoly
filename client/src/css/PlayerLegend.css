@@ -1,0 +1,21 @@
+.player-legend {
+  width: calc(100% - 32px);
+  max-width: 640px;
+  margin: 0 auto 24px;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid #d5ddd6;
+  border-radius: 14px;
+  background: #fffefa;
+  color: #24382b;
+  text-align: left;
+}
+.player-legend h2 { margin: 0; font-size: 15px; line-height: 1.4; }
+.player-legend header p { margin: 4px 0 14px; color: #617365; font-size: 12px; line-height: 1.5; }
+.player-legend ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+.player-legend li { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.player-legend .legend-token { width: 28px; height: 28px; margin-top: 2px; }
+.player-legend li > div { min-width: 0; }
+.player-legend h3 { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.player-legend li p, .player-legend li span:not(.player-piece) { display: block; margin: 2px 0 0; color: #617365; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .player-legend ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
