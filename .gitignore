@@ -1,2 +1,7 @@
 # Maven build output
 /server/target/
+/server/dependency-reduced-pom.xml
+
+# Local manual testing guides
+/docs/testing/
+/docs/*-testing.md

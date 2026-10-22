@@ -4,7 +4,7 @@ import App from "./App";
 import { WebSocketProvider } from "./WebSocketProvider";
 import { BrowserRouter } from "react-router-dom";
 
-const WS_URL = "ws://localhost:8080";
+const WS_URL = process.env.REACT_APP_WS_URL || "ws://localhost:8080";
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

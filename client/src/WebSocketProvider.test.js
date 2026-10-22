@@ -3,17 +3,22 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { WebSocketProvider, useWebSocket } from './WebSocketProvider';
+import Lobby from './lobby/Lobby';
+
+jest.mock('uuid', () => ({ v4: () => '12345678-0000-0000-0000-000000000000' }));
 
 let sockets;
 const OriginalWebSocket = global.WebSocket;
 beforeEach(() => {
+  jest.useFakeTimers();
+  localStorage.clear();
   sockets = [];
   global.WebSocket = class {
     static OPEN = 1;
     constructor(url) { this.url = url; this.readyState = 0; this.close = jest.fn(); this.send = jest.fn(); sockets.push(this); }
   };
 });
-afterEach(() => { global.WebSocket = OriginalWebSocket; });
+afterEach(() => { global.WebSocket = OriginalWebSocket; jest.useRealTimers(); });
 const Consumer = () => {
   const { connectionStatus, isConnected, sendMessage, subscribe } = useWebSocket();
   const [message, setMessage] = useState('');
@@ -58,4 +63,54 @@ test('cleans up the old socket when the URL changes without closing the replacem
   expect(screen.getByText('connected')).toBeInTheDocument();
   view.unmount();
   expect(sockets[1].close).toHaveBeenCalledTimes(1);
+});
+
+
+test('retries closed sockets with backoff and retains message subscriptions', () => {
+  const view = render(<WebSocketProvider url="ws://test"><Consumer /></WebSocketProvider>);
+  act(() => sockets[0].onclose());
+  act(() => jest.advanceTimersByTime(1000));
+  expect(sockets).toHaveLength(2);
+  act(() => sockets[1].onclose());
+  act(() => jest.advanceTimersByTime(1999));
+  expect(sockets).toHaveLength(2);
+  act(() => jest.advanceTimersByTime(1));
+  expect(sockets).toHaveLength(3);
+  act(() => { sockets[2].readyState = 1; sockets[2].onopen(); });
+  act(() => sockets[2].onmessage({ data: JSON.stringify({ type: 'lobbyUpdate', payload: ['reconnected'] }) }));
+  expect(screen.getByText('reconnected')).toBeInTheDocument();
+  act(() => sockets[2].onclose());
+  view.unmount();
+  act(() => jest.advanceTimersByTime(10000));
+  expect(sockets).toHaveLength(3);
+});
+
+test('error and close events schedule only one replacement socket', () => {
+  render(<WebSocketProvider url="ws://test"><Consumer /></WebSocketProvider>);
+  act(() => { sockets[0].onerror(); sockets[0].onclose(); });
+  act(() => jest.advanceTimersByTime(1000));
+  expect(sockets).toHaveLength(2);
+});
+
+test('lobby identifies its saved player again after reconnect and handles a server restart', () => {
+  render(<WebSocketProvider url="ws://test"><Lobby /></WebSocketProvider>);
+  const receive = (index, type, payload) => act(() => sockets[index].onmessage({ data: JSON.stringify({ type, payload }) }));
+  const open = index => act(() => { sockets[index].readyState = 1; sockets[index].onopen(); });
+  open(0);
+  expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'identifyPlayer', payload: { userId: 'user-12345678' } }));
+  receive(0, 'lobbyStatus', { userId: 'user-12345678', developmentTools: false });
+  receive(0, 'lobbyUpdate', ['user-12345678']);
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  expect(screen.getByText('Disconnected')).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(1000));
+  open(1);
+  expect(sockets[1].send).toHaveBeenCalledWith(JSON.stringify({ type: 'identifyPlayer', payload: { userId: 'user-12345678' } }));
+  receive(1, 'lobbyStatus', { userId: null, developmentTools: false });
+  receive(1, 'lobbyUpdate', []);
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  receive(1, 'lobbyStatus', { userId: 'user-12345678', developmentTools: false });
+  receive(1, 'lobbyUpdate', ['user-12345678']);
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
 });

@@ -22,19 +22,44 @@ const statusLabels = { connecting: 'Connecting', connected: 'Connected', disconn
 const Lobby = () => {
   const [userId] = useState(getPlayerId);
   const [users, setUsers] = useState([]);
+  const [memberId, setMemberId] = useState(null);
+  const [developmentTools, setDevelopmentTools] = useState(false);
   const [isJoining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
   const { sendMessage, subscribe, connectionStatus, isConnected } = useWebSocket();
-  const hasJoined = users.includes(userId);
+  const hasJoined = isConnected && memberId === userId && users.includes(userId);
 
   useEffect(() => subscribe('lobbyUpdate', userList => {
     // The server currently sends user IDs as strings; ignore malformed entries.
     if (Array.isArray(userList)) setUsers([...new Set(userList.filter(user => typeof user === 'string' && user.trim()))]);
   }), [subscribe]);
 
+  useEffect(() => subscribe('lobbyStatus', status => {
+    if (!status || typeof status !== 'object') return;
+    setMemberId(typeof status.userId === 'string' ? status.userId : null);
+    setDevelopmentTools(status.developmentTools === true);
+    if (status.userId === userId) { setJoining(false); setJoinError(''); }
+  }), [subscribe, userId]);
+
+  useEffect(() => subscribe('lobbyError', error => {
+    if (typeof error?.message !== 'string') return;
+    setJoining(false);
+    setJoinError(error.message);
+  }), [subscribe]);
+
   useEffect(() => {
-    if (hasJoined || !isConnected) { setJoining(false); setJoinError(''); }
-  }, [hasJoined, isConnected]);
+    if (isConnected) sendMessage('identifyPlayer', { userId });
+    else {
+      setMemberId(null);
+      setDevelopmentTools(false);
+      setJoining(false);
+      setJoinError('');
+    }
+  }, [isConnected, sendMessage, userId]);
+
+  useEffect(() => {
+    if (hasJoined) { setJoining(false); setJoinError(''); }
+  }, [hasJoined]);
 
   useEffect(() => {
     if (!isJoining) return;
@@ -53,7 +78,7 @@ const Lobby = () => {
   };
 
   const joinHint = !isConnected
-    ? connectionStatus === 'connecting' ? 'Connecting to the lobby server. You can join once connected.' : 'The server is unavailable. Once it is running, reload this page to reconnect.'
+    ? connectionStatus === 'connecting' ? 'Connecting to the lobby server. You can join once connected.' : 'Connection lost. Reconnecting automatically when the server is available.'
     : hasJoined ? 'You are in the lobby.' : isJoining ? 'Waiting for the server to confirm your seat…' : 'Join to add yourself to the player list.';
   const seats = Array.from({ length: Math.max(4, users.length) }, (_, index) => users[index] || null);
 
@@ -90,7 +115,7 @@ const Lobby = () => {
             {joinError && <p role="alert" className="lobby-error">{joinError}</p>}
           </div>
         </section>
-        {process.env.NODE_ENV !== 'production' && <TestPanel />}
+        {process.env.NODE_ENV !== 'production' && developmentTools && <TestPanel />}
       </div>
     </main>
   );

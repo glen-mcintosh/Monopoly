@@ -8,17 +8,20 @@ import { v4 as uuidv4 } from 'uuid';
 
 jest.mock('../WebSocketProvider', () => ({ useWebSocket: jest.fn() }));
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'me123456-0000-0000-0000-000000000000') }));
-let update;
+let listeners;
 let socket;
 beforeEach(() => {
   localStorage.clear();
+  listeners = new Map();
   uuidv4.mockReturnValue('me123456-0000-0000-0000-000000000000');
   socket = { connectionStatus: 'connected', isConnected: true, sendMessage: jest.fn(() => true),
-    subscribe: jest.fn((type, callback) => { update = callback; return jest.fn(); }) };
+    subscribe: jest.fn((type, callback) => { listeners.set(type, callback); return () => listeners.delete(type); }) };
   useWebSocket.mockImplementation(() => socket);
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
-const push = users => act(() => update(users));
+const emit = (type, payload) => act(() => listeners.get(type)(payload));
+const push = users => emit('lobbyUpdate', users);
+const status = (userId = null, developmentTools = false) => emit('lobbyStatus', { userId, developmentTools });
 
 test.each([0, 1, 4, 6])('renders %s reported players safely with labeled seats and an accurate count', count => {
   render(<Lobby />);
@@ -31,7 +34,7 @@ test.each([0, 1, 4, 6])('renders %s reported players safely with labeled seats a
 
 test.each([
   ['connecting', 'Connecting', 'Connecting to the lobby server.'],
-  ['disconnected', 'Disconnected', 'The server is unavailable.'],
+  ['disconnected', 'Disconnected', 'Connection lost.'],
 ])('explains why joining is disabled while %s', (state, label, hint) => {
   socket.connectionStatus = state;
   socket.isConnected = false;
@@ -47,8 +50,9 @@ test('waits for server confirmation, marks your seat, and prevents duplicate joi
   const pending = screen.getByRole('button', { name: 'Joining…' });
   expect(pending).toBeDisabled();
   userEvent.click(pending);
-  expect(socket.sendMessage).toHaveBeenCalledTimes(1);
+  expect(socket.sendMessage).toHaveBeenCalledTimes(2);
   expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+  status('user-me123456');
   push(['user-me123456']);
   expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
   expect(screen.getByText('You')).toBeInTheDocument();
@@ -91,6 +95,8 @@ test('ignores malformed payloads and removes invalid or duplicate player IDs', (
 
 test('keeps developer controls in a collapsed section outside the lobby card', () => {
   render(<Lobby />);
+  expect(screen.queryByText('Developer tools')).not.toBeInTheDocument();
+  status(null, true);
   const details = screen.getByText('Developer tools').closest('details');
   expect(details).not.toHaveAttribute('open');
   expect(screen.getByRole('region', { name: 'The lobby' })).not.toContainElement(details);
@@ -110,11 +116,13 @@ test('saves a new player ID and reuses it after a page remount', () => {
 test('recognizes a saved player in the refreshed server roster without another join', () => {
   localStorage.setItem('monopoly.playerId', 'user-existing');
   render(<Lobby />);
+  status('user-existing');
   push(['user-existing', 'user-other']);
   expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
   expect(screen.getByText('You')).toBeInTheDocument();
   expect(uuidv4).not.toHaveBeenCalled();
-  expect(socket.sendMessage).not.toHaveBeenCalled();
+  expect(socket.sendMessage).toHaveBeenCalledWith('identifyPlayer', { userId: 'user-existing' });
+  expect(socket.sendMessage).not.toHaveBeenCalledWith('joinLobby', expect.anything());
 });
 
 test('replaces invalid saved IDs', () => {
@@ -129,4 +137,31 @@ test('still allows joining when browser storage is blocked', () => {
   render(<Lobby />);
   userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
   expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+});
+
+
+test('shows explicit server rejection immediately and allows retry', () => {
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  emit('lobbyError', { code: 'LOBBY_FULL', requestType: 'joinLobby', message: 'The lobby is full.' });
+  expect(screen.getByRole('alert')).toHaveTextContent('The lobby is full.');
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+});
+
+test('reset clears membership and makes the lobby joinable', () => {
+  render(<Lobby />);
+  status('user-me123456', true);
+  push(['user-me123456']);
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+  status(null, true);
+  push([]);
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+});
+
+test('a matching roster alone does not claim an unbound connection', () => {
+  render(<Lobby />);
+  push(['user-me123456']);
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+  status('user-me123456');
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
 });
