@@ -113,4 +113,62 @@ public class LobbyServiceTest {
         assertEquals("ALREADY_JOINED", a.last("lobbyError").get("code").getAsString());
         assertEquals(List.of("first"), lobby.players());
     }
+
+    private void profile(Client client, String type, String id, String name) {
+        lobby.handle(client, new Gson().toJson(Map.of("type", type, "payload", Map.of("userId", id, "displayName", name))));
+    }
+    @Test public void colorsAreAssignedFromTheExistingPaletteWithoutDuplicates() {
+        lobby = new LobbyService(1000, false);
+        for (int i = 0; i < 4; i++) profile(client(), "joinLobby", "id-" + i, "Alex");
+        Set<Object> colors = new HashSet<>();
+        for (Map<String, Object> player : lobby.profiles()) {
+            assertTrue(LobbyService.COLORS.contains(player.get("color")));
+            assertFalse(player.containsKey("tokenId"));
+            colors.add(player.get("color"));
+        }
+        assertEquals(4, colors.size());
+    }
+    @Test public void renamingPreservesGeneratedIdentityAndColor() {
+        lobby = new LobbyService(1000, false);
+        Client a = client(); profile(a, "joinLobby", "generated-a", " Alice ");
+        Object color = lobby.profiles().get(0).get("color");
+        profile(a, "updateProfile", "generated-a", "Renamed");
+        assertEquals(List.of("generated-a"), lobby.players());
+        assertEquals("Renamed", lobby.profiles().get(0).get("displayName"));
+        assertEquals(color, lobby.profiles().get(0).get("color"));
+    }
+    @Test public void omittedOrBlankNamesUseGeneratedId() {
+        lobby = new LobbyService(1000, false);
+        Client a = client(); join(a, "generated-a");
+        assertEquals("generated-a", lobby.profiles().get(0).get("displayName"));
+        profile(a, "updateProfile", "generated-a", " ");
+        assertEquals("generated-a", lobby.profiles().get(0).get("displayName"));
+    }
+    @Test public void invalidNamesNeverCreatePartialSeats() {
+        lobby = new LobbyService(1000, false);
+        Client a = client();
+        for (String name : List.of("x".repeat(25), "bad\nname")) {
+            profile(a, "joinLobby", "a", name);
+            assertEquals("INVALID_NAME", a.last("lobbyError").get("code").getAsString());
+            assertTrue(lobby.players().isEmpty());
+        }
+    }
+    @Test public void refreshAndSharedTabsRetainCanonicalColor() throws Exception {
+        lobby = new LobbyService(20, false);
+        Client a = client(); Client tab = client(); profile(a, "joinLobby", "saved", "Alice");
+        Object color = lobby.profiles().get(0).get("color");
+        message(tab, "identifyPlayer", "saved");
+        assertEquals(color, tab.last("lobbyStatus").getAsJsonObject("profile").get("color").getAsString());
+        lobby.disconnect(a); Thread.sleep(80);
+        assertEquals(1, lobby.players().size());
+        assertEquals(color, lobby.profiles().get(0).get("color"));
+        lobby.disconnect(tab); awaitCount(0);
+    }
+    @Test public void clientsCannotOverrideTheAssignedColor() {
+        lobby = new LobbyService(1000, false);
+        Client a = client(); join(a, "saved");
+        Object color = lobby.profiles().get(0).get("color");
+        lobby.handle(a, "{\"type\":\"updateProfile\",\"payload\":{\"userId\":\"saved\",\"displayName\":\"Alice\",\"color\":\"#000000\"}}");
+        assertEquals(color, lobby.profiles().get(0).get("color"));
+    }
 }

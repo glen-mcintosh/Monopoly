@@ -3,19 +3,16 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   box-sizing: border-box;
-  border: 1px solid #fffefa;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px #24382b80;
   vertical-align: middle;
 }
-.player-piece svg { display: block; width: 100%; height: 100%; }
+.player-piece svg, .player-piece img { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* Each token fits within one of four cells, including in narrow side spaces. */
 .token-grid { container-type: size; }
 .token-grid > .player-piece {
-  width: min(20px, calc((100cqw - 4px) / 2), calc((100cqh - 4px) / 2));
+  width: min(24px, calc((100cqw - 4px) / 2), calc((100cqh - 4px) / 2));
   height: auto;
   aspect-ratio: 1;
 }

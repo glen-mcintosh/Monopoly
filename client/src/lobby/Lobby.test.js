@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import Lobby from './Lobby';
@@ -51,7 +51,7 @@ test('waits for server confirmation, marks your seat, and prevents duplicate joi
   expect(pending).toBeDisabled();
   userEvent.click(pending);
   expect(socket.sendMessage).toHaveBeenCalledTimes(2);
-  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', expect.objectContaining({ userId: 'user-me123456' }));
   status('user-me123456');
   push(['user-me123456']);
   expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
@@ -110,7 +110,7 @@ test('saves a new player ID and reuses it after a page remount', () => {
   render(<Lobby />);
   expect(uuidv4).toHaveBeenCalledTimes(1);
   userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
-  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', expect.objectContaining({ userId: 'user-me123456' }));
 });
 
 test('recognizes a saved player in the refreshed server roster without another join', () => {
@@ -136,7 +136,7 @@ test('still allows joining when browser storage is blocked', () => {
   jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Blocked'); });
   render(<Lobby />);
   userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
-  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', expect.objectContaining({ userId: 'user-me123456' }));
 });
 
 
@@ -164,4 +164,105 @@ test('a matching roster alone does not claim an unbound connection', () => {
   expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
   status('user-me123456');
   expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+});
+
+
+
+const publishProfiles = players => emit('lobbyProfiles', players);
+const canonical = (displayName = 'Alice', color = '#2196f3') => ({ userId: 'user-me123456', displayName, color, number: 1 });
+const acceptProfile = profile => {
+  emit('lobbyStatus', { userId: profile.userId, developmentTools: false, profile });
+  push([profile.userId]); publishProfiles([profile]);
+};
+
+test('the generated ID is a placeholder, never an editable default value', () => {
+  render(<Lobby />);
+  const input = screen.getByLabelText('Your display name');
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', 'user-me123456');
+  userEvent.click(input);
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', '');
+  expect(input.selectionStart).toBe(0);
+  userEvent.type(input, 'Alice');
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456', displayName: 'Alice' });
+  acceptProfile(canonical());
+  const roster = screen.getByRole('list', { name: 'Lobby seats' });
+  expect(roster).toHaveTextContent('Alice');
+  expect(roster).not.toHaveTextContent('user-me123456');
+  expect(within(roster).getByRole('img', { name: 'Alice: player icon' })).toHaveStyle({ color: '#2196f3' });
+  expect(screen.queryByRole('group', { name: 'Available player tokens' })).not.toBeInTheDocument();
+});
+
+test('blank names join using the generated ID and remain blank in the input afterward', () => {
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456', displayName: 'user-me123456' });
+  acceptProfile(canonical('user-me123456'));
+  expect(screen.getByLabelText('Your display name')).toHaveValue('');
+});
+
+test.each(['Player', 'Play'])('migrates the old %s default into an empty input', displayName => {
+  localStorage.setItem('monopoly.profile', JSON.stringify({ displayName, tokenId: 'cat' }));
+  render(<Lobby />);
+  expect(screen.getByLabelText('Your display name')).toHaveValue('');
+});
+
+test.each(['a'.repeat(25), 'bad\u0001name'])('rejects invalid names %p', value => {
+  render(<Lobby />);
+  fireEvent.change(screen.getByLabelText('Your display name'), { target: { value } });
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeDisabled();
+});
+
+test('rename preserves generated identity and assigned color', () => {
+  render(<Lobby />); acceptProfile(canonical());
+  fireEvent.change(screen.getByLabelText('Your display name'), { target: { value: 'Renamed' } });
+  userEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  expect(socket.sendMessage).toHaveBeenCalledWith('updateProfile', { userId: 'user-me123456', displayName: 'Renamed' });
+  acceptProfile(canonical('Renamed'));
+  expect(screen.getByRole('img', { name: 'Renamed: player icon' })).toHaveStyle({ color: '#2196f3' });
+  expect(JSON.parse(localStorage.getItem('monopoly.profile'))).toEqual({ userId: 'user-me123456', displayName: 'Renamed' });
+});
+
+test('unrelated roster broadcasts preserve drafts and canonical confirmations restore the accepted name', () => {
+  render(<Lobby />); acceptProfile(canonical());
+  fireEvent.change(screen.getByLabelText('Your display name'), { target: { value: 'Draft' } });
+  publishProfiles([canonical()]);
+  expect(screen.getByLabelText('Your display name')).toHaveValue('Draft');
+  emit('lobbyStatus', { userId: 'user-me123456', profile: canonical() });
+  expect(screen.getByLabelText('Your display name')).toHaveValue('Alice');
+});
+
+
+test('a saved generated-ID default stays an empty field on refresh', () => {
+  localStorage.setItem('monopoly.playerId', 'user-me123456');
+  localStorage.setItem('monopoly.profile', JSON.stringify({ displayName: 'user-me123456' }));
+  render(<Lobby />);
+  const input = screen.getByLabelText('Your display name');
+  expect(input).toHaveValue('');
+  userEvent.click(input);
+  userEvent.type(input, 'Alice');
+  expect(input).toHaveValue('Alice');
+});
+
+
+test('saved names cannot migrate to a different generated identity', () => {
+  localStorage.setItem('monopoly.profile', JSON.stringify({ userId: 'user-other123', displayName: 'Other' }));
+  render(<Lobby />);
+  expect(screen.getByLabelText('Your display name')).toHaveValue('');
+});
+
+test('a returning identity restores its saved name', () => {
+  localStorage.setItem('monopoly.playerId', 'user-me123456');
+  localStorage.setItem('monopoly.profile', JSON.stringify({ userId: 'user-me123456', displayName: 'Mine' }));
+  render(<Lobby />);
+  expect(screen.getByLabelText('Your display name')).toHaveValue('Mine');
+});
+
+test('seat labels agree with assigned token numbers after a vacancy', () => {
+  render(<Lobby />);
+  publishProfiles([{ ...canonical(), number: 3 }]);
+  push(['user-me123456']);
+  expect(screen.getByText('Alice').closest('li')).toHaveTextContent('Seat 3');
 });

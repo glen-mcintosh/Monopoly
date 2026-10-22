@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { WebSocketProvider, useWebSocket } from './WebSocketProvider';
 import Lobby from './lobby/Lobby';
+import Game from './Game';
 
 jest.mock('uuid', () => ({ v4: () => '12345678-0000-0000-0000-000000000000' }));
 
@@ -113,4 +114,28 @@ test('lobby identifies its saved player again after reconnect and handles a serv
   receive(1, 'lobbyStatus', { userId: 'user-12345678', developmentTools: false });
   receive(1, 'lobbyUpdate', ['user-12345678']);
   expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+});
+
+
+test('server profile snapshots feed display names and matching colors into the board preview', () => {
+  render(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
+  act(() => sockets[0].onmessage({ data: JSON.stringify({ type: 'lobbyProfiles', payload: [
+    { userId: 'generated-id', displayName: 'Morgan', color: '#4caf50', number: 1 },
+  ] }) }));
+  expect(screen.getByRole('img', { name: 'Morgan: GO' })).toHaveStyle({ color: '#4caf50' });
+  expect(screen.getByRole('button', { name: 'Move Morgan (Player 1) forward' })).toBeInTheDocument();
+});
+
+
+test('board-only refresh and reconnect resume the stored lobby identity', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  render(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
+  const open = index => act(() => { sockets[index].readyState = 1; sockets[index].onopen(); });
+  const identify = JSON.stringify({ type: 'identifyPlayer', payload: { userId: 'user-12345678' } });
+  open(0);
+  expect(sockets[0].send).toHaveBeenCalledWith(identify);
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  act(() => jest.advanceTimersByTime(1000));
+  open(1);
+  expect(sockets[1].send).toHaveBeenCalledWith(identify);
 });
