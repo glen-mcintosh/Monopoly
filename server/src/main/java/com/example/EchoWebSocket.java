@@ -15,6 +15,8 @@ public class EchoWebSocket {
     public void onConnect(Session user) {
         sessions.add(user);
         System.out.println("Connected: " + user);
+        // A refreshed page needs the current roster before it can recognize its saved ID.
+        broadcastLobby();
     }
 
     @OnWebSocketMessage
@@ -23,7 +25,7 @@ public class EchoWebSocket {
         try {
             if (message.contains("joinLobby")) {
                 String userId = extractUserId(message);
-                if (userId != null && userIds.contains(userId) == false) {
+                if (userId != null) {
                     userIds.add(userId);
                     broadcastLobby();
                 }

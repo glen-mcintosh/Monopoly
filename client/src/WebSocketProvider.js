@@ -1,59 +1,61 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 const WSContext = createContext(null);
 
 export const WebSocketProvider = ({ url, children }) => {
   const ws = useRef(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const subscribers = useRef(new Map()); // Map<messageType, Set<callback>>
+  const [connectionStatus, setConnectionStatus] = useState('connecting');
+  const subscribers = useRef(new Map());
 
   useEffect(() => {
-    ws.current = new WebSocket(url);
-
-    ws.current.onopen = () => setIsConnected(true);
-    ws.current.onclose = () => setIsConnected(false);
-
-    ws.current.onmessage = (event) => {
+    setConnectionStatus('connecting');
+    const socket = new WebSocket(url);
+    ws.current = socket;
+    socket.onopen = () => setConnectionStatus('connected');
+    socket.onclose = () => setConnectionStatus('disconnected');
+    socket.onerror = () => setConnectionStatus('disconnected');
+    socket.onmessage = event => {
       try {
-        const data = JSON.parse(event.data);
-        const { type, payload } = data;
-        if (subscribers.current.has(type)) {
-          subscribers.current.get(type).forEach((callback) => callback(payload));
-        }
-      } catch (err) {
-        console.error("Failed to parse WS message", err);
+        const { type, payload } = JSON.parse(event.data);
+        subscribers.current.get(type)?.forEach(callback => callback(payload));
+      } catch (error) {
+        console.error('Failed to handle WebSocket message', error);
       }
     };
-
     return () => {
-      ws.current.close();
+      socket.onopen = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      socket.onmessage = null;
+      socket.close();
+      if (ws.current === socket) ws.current = null;
     };
   }, [url]);
 
-  const sendMessage = (type, payload) => {
-    if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+  const sendMessage = useCallback((type, payload) => {
+    if (ws.current?.readyState !== WebSocket.OPEN) return false;
+    try {
       ws.current.send(JSON.stringify({ type, payload }));
-    } else {
-      console.warn("WebSocket not connected.");
+      return true;
+    } catch {
+      return false;
     }
-  };
+  }, []);
 
-  const subscribe = (type, callback) => {
-    if (!subscribers.current.has(type)) {
-      subscribers.current.set(type, new Set());
-    }
-    subscribers.current.get(type).add(callback);
-
+  const subscribe = useCallback((type, callback) => {
+    if (!subscribers.current.has(type)) subscribers.current.set(type, new Set());
+    const listeners = subscribers.current.get(type);
+    listeners.add(callback);
     return () => {
-      subscribers.current.get(type).delete(callback);
-      if (subscribers.current.get(type).size === 0) {
+      listeners.delete(callback);
+      if (listeners.size === 0 && subscribers.current.get(type) === listeners) {
         subscribers.current.delete(type);
       }
     };
-  };
+  }, []);
 
   return (
-    <WSContext.Provider value={{ isConnected, sendMessage, subscribe }}>
+    <WSContext.Provider value={{ connectionStatus, isConnected: connectionStatus === 'connected', sendMessage, subscribe }}>
       {children}
     </WSContext.Provider>
   );
@@ -61,6 +63,6 @@ export const WebSocketProvider = ({ url, children }) => {
 
 export const useWebSocket = () => {
   const context = useContext(WSContext);
-  if (!context) throw new Error("useWebSocket must be used within WebSocketProvider");
+  if (!context) throw new Error('useWebSocket must be used within WebSocketProvider');
   return context;
 };

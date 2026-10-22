@@ -1,39 +1,16 @@
-import React from "react";
-import { useWebSocket } from "./WebSocketProvider";
+import React from 'react';
+import { useWebSocket } from './WebSocketProvider';
 
 const TestPanel = () => {
   const { sendMessage, isConnected } = useWebSocket();
-
-  const handleClear = () => {
-    sendMessage("clearLobby", {});
-    
-  };
-
   return (
-    <div style={styles.panel}>
-      <button onClick={handleClear} disabled={!isConnected} style={styles.button}>
-        Clear Lobby
-      </button>
-    </div>
+    <details className="lobby-dev-tools">
+      <summary>Developer tools</summary>
+      <p>Clear the shared player list while testing the lobby.</p>
+      <button type="button" onClick={() => sendMessage('clearLobby', {})}
+        disabled={!isConnected}>Clear Lobby</button>
+    </details>
   );
-};
-
-const styles = {
-  panel: {
-    marginTop: "20px",
-    padding: "16px",
-    backgroundColor: "#eee",
-    borderRadius: "8px",
-    textAlign: "center",
-  },
-  button: {
-    padding: "10px 16px",
-    backgroundColor: "#dc3545",
-    color: "#fff",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
-  },
 };
 
 export default TestPanel;

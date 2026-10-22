@@ -1,0 +1,132 @@
+import React from 'react';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+import Lobby from './Lobby';
+import { useWebSocket } from '../WebSocketProvider';
+import { v4 as uuidv4 } from 'uuid';
+
+jest.mock('../WebSocketProvider', () => ({ useWebSocket: jest.fn() }));
+jest.mock('uuid', () => ({ v4: jest.fn(() => 'me123456-0000-0000-0000-000000000000') }));
+let update;
+let socket;
+beforeEach(() => {
+  localStorage.clear();
+  uuidv4.mockReturnValue('me123456-0000-0000-0000-000000000000');
+  socket = { connectionStatus: 'connected', isConnected: true, sendMessage: jest.fn(() => true),
+    subscribe: jest.fn((type, callback) => { update = callback; return jest.fn(); }) };
+  useWebSocket.mockImplementation(() => socket);
+});
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+const push = users => act(() => update(users));
+
+test.each([0, 1, 4, 6])('renders %s reported players safely with labeled seats and an accurate count', count => {
+  render(<Lobby />);
+  push(Array.from({ length: count }, (_, i) => `user-${i}`));
+  const seats = within(screen.getByRole('list', { name: 'Lobby seats' })).getAllByRole('listitem');
+  expect(seats).toHaveLength(Math.max(4, count));
+  expect(screen.getByText(`${count} ${count === 1 ? 'player' : 'players'}`)).toBeInTheDocument();
+  expect(screen.queryAllByText('Waiting for a player')).toHaveLength(Math.max(0, 4 - count));
+});
+
+test.each([
+  ['connecting', 'Connecting', 'Connecting to the lobby server.'],
+  ['disconnected', 'Disconnected', 'The server is unavailable.'],
+])('explains why joining is disabled while %s', (state, label, hint) => {
+  socket.connectionStatus = state;
+  socket.isConnected = false;
+  render(<Lobby />);
+  expect(screen.getByText(label)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeDisabled();
+  expect(screen.getByText(new RegExp(hint))).toBeInTheDocument();
+});
+
+test('waits for server confirmation, marks your seat, and prevents duplicate joins', () => {
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  const pending = screen.getByRole('button', { name: 'Joining…' });
+  expect(pending).toBeDisabled();
+  userEvent.click(pending);
+  expect(socket.sendMessage).toHaveBeenCalledTimes(1);
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+  push(['user-me123456']);
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+  expect(screen.getByText('You')).toBeInTheDocument();
+});
+
+test('allows retry when confirmation times out', () => {
+  jest.useFakeTimers();
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  act(() => jest.advanceTimersByTime(10000));
+  expect(screen.getByRole('alert')).toHaveTextContent('No confirmation received');
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+});
+
+test('reports an unsent join request without getting stuck pending', () => {
+  socket.sendMessage.mockReturnValue(false);
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Unable to send');
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeEnabled();
+});
+
+test('retains but identifies stale seats after disconnection', () => {
+  const view = render(<Lobby />);
+  push(['user-other']);
+  socket = { ...socket, isConnected: false, connectionStatus: 'disconnected' };
+  view.rerender(<Lobby />);
+  expect(screen.getByText('Showing the last known player list.')).toBeInTheDocument();
+  expect(screen.getByText('user-other')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Join Lobby' })).toBeDisabled();
+});
+
+test('ignores malformed payloads and removes invalid or duplicate player IDs', () => {
+  render(<Lobby />);
+  push(['user-other', null, {}, '', 'user-other']);
+  push({ unexpected: true });
+  expect(screen.getByText('1 player')).toBeInTheDocument();
+  expect(screen.getByText('user-other')).toBeInTheDocument();
+});
+
+test('keeps developer controls in a collapsed section outside the lobby card', () => {
+  render(<Lobby />);
+  const details = screen.getByText('Developer tools').closest('details');
+  expect(details).not.toHaveAttribute('open');
+  expect(screen.getByRole('region', { name: 'The lobby' })).not.toContainElement(details);
+});
+
+
+test('saves a new player ID and reuses it after a page remount', () => {
+  const firstVisit = render(<Lobby />);
+  expect(localStorage.getItem('monopoly.playerId')).toBe('user-me123456');
+  firstVisit.unmount();
+  render(<Lobby />);
+  expect(uuidv4).toHaveBeenCalledTimes(1);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+});
+
+test('recognizes a saved player in the refreshed server roster without another join', () => {
+  localStorage.setItem('monopoly.playerId', 'user-existing');
+  render(<Lobby />);
+  push(['user-existing', 'user-other']);
+  expect(screen.getByRole('button', { name: 'Joined' })).toBeDisabled();
+  expect(screen.getByText('You')).toBeInTheDocument();
+  expect(uuidv4).not.toHaveBeenCalled();
+  expect(socket.sendMessage).not.toHaveBeenCalled();
+});
+
+test('replaces invalid saved IDs', () => {
+  localStorage.setItem('monopoly.playerId', 'invalid');
+  render(<Lobby />);
+  expect(localStorage.getItem('monopoly.playerId')).toBe('user-me123456');
+});
+
+test('still allows joining when browser storage is blocked', () => {
+  jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Blocked'); });
+  jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Blocked'); });
+  render(<Lobby />);
+  userEvent.click(screen.getByRole('button', { name: 'Join Lobby' }));
+  expect(socket.sendMessage).toHaveBeenCalledWith('joinLobby', { userId: 'user-me123456' });
+});
