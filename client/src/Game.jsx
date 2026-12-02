@@ -1,7 +1,7 @@
 import React from "react";
 import GameBoard from "./board/GameBoard";
 import PlayerLegend from "./board/PlayerLegend";
-import TestBoardPannel from "./panels/TestBoardPannel";
+import BoardPreviewPanel from "./preview/BoardPreviewPanel";
 import { useOptionalWebSocket } from "./WebSocketProvider";
 import { GameProvider } from "./context/GameContext";
 
@@ -10,7 +10,7 @@ const Game = () => {
 
     return (
         <GameProvider profiles={connection?.hasProfileSnapshot ? connection.players : undefined}>
-            <TestBoardPannel />
+            <BoardPreviewPanel />
             <GameBoard />
             <PlayerLegend />
         </GameProvider>

@@ -1,4 +1,4 @@
-package com.example;
+package io.github.glenmcintosh.monopoly;
 
 import com.google.gson.*;
 import org.eclipse.jetty.server.NetworkConnector;

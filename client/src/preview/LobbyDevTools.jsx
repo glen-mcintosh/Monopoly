@@ -1,7 +1,7 @@
 import React from 'react';
-import { useWebSocket } from './WebSocketProvider';
+import { useWebSocket } from '../WebSocketProvider';
 
-const TestPanel = () => {
+const LobbyDevTools = () => {
   const { sendMessage, isConnected } = useWebSocket();
   return (
     <details className="lobby-dev-tools">
@@ -13,4 +13,4 @@ const TestPanel = () => {
   );
 };
 
-export default TestPanel;
+export default LobbyDevTools;

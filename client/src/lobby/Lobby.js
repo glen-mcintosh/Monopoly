@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useWebSocket } from '../WebSocketProvider';
-import TestPanel from '../TestPannel';
+import LobbyDevTools from '../preview/LobbyDevTools';
 import PlayerAvatar from '../players/PlayerAvatar';
 import { playerColors } from '../players/colors';
 import '../css/Lobby.css';
@@ -160,7 +160,7 @@ const Lobby = () => {
           </div>
         </form>
       </section>
-      {process.env.NODE_ENV !== 'production' && developmentTools && <TestPanel />}
+      {process.env.NODE_ENV !== 'production' && developmentTools && <LobbyDevTools />}
     </div></main>
   );
 };

@@ -1,4 +1,4 @@
-package com.example;
+package io.github.glenmcintosh.monopoly;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;

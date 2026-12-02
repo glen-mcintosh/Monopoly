@@ -1,0 +1,20 @@
+# Monopoly lobby server
+
+Java 17+ and Maven are required. From this directory:
+
+```sh
+mvn clean verify
+java -jar target/server-1.0-SNAPSHOT.jar
+```
+
+The Maven group and Java package are `io.github.glenmcintosh.monopoly`. Production sources live under `src/main/java/io/github/glenmcintosh/monopoly/`; tests mirror that path under `src/test/java/`.
+
+- `Server` configures Jetty and is the executable JAR entry point.
+- `LobbyWebSocket` adapts WebSocket connections to the lobby service.
+- `LobbyService` owns membership, profiles, assigned colors, and seat expiry.
+
+The server accepts WebSocket connections at `/`, defaults to port `8080`, and supports up to four players. `LOBBY_PORT`, `LOBBY_RECONNECT_GRACE_MS` (default `15000`), and `LOBBY_DEV_TOOLS` (default `false`) configure its existing behavior.
+
+The tests cover service behavior and real WebSocket traffic using ephemeral ports. See the [project README](../README.md) for client setup and project-wide validation commands.
+
+Manual testing guides remain local under `../docs/testing/`. Existing `../docs/*-testing.md` guides are also ignored and may be present in a developer's checkout.
