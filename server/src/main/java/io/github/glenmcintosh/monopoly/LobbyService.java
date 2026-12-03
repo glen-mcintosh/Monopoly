@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import io.github.glenmcintosh.monopoly.game.GameSession;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -14,6 +15,7 @@ public final class LobbyService implements AutoCloseable {
     public interface Connection { void send(String message) throws IOException; }
     private static final int CAPACITY = 4;
     public static final List<String> COLORS = List.of("#f44336", "#2196f3", "#4caf50", "#ffeb3b");
+    private final GameSession game = new GameSession();
     private final Gson gson = new GsonBuilder().serializeNulls().create();
     private final LinkedHashMap<String, Seat> seats = new LinkedHashMap<>();
     private final Map<Connection, String> connections = new HashMap<>();
@@ -41,6 +43,10 @@ public final class LobbyService implements AutoCloseable {
         });
     }
 
+    private String hostUserId() { return seats.isEmpty() ? null : seats.keySet().iterator().next(); }
+
+    public synchronized GameSession.Snapshot gameState() { return game.snapshot(hostUserId()); }
+
     public synchronized List<String> players() { return List.copyOf(seats.keySet()); }
 
     public synchronized List<Map<String, Object>> profiles() {
@@ -66,14 +72,14 @@ public final class LobbyService implements AutoCloseable {
         Seat seat = seats.get(userId);
         if (seat == null) return;
         seat.tabs.remove(connection);
-        if (seat.tabs.isEmpty()) {
+        if (seat.tabs.isEmpty() && !game.hasStarted()) {
             long generation = ++seat.generation;
             seat.expiry = scheduler.schedule(() -> expire(userId, seat, generation), graceMillis, TimeUnit.MILLISECONDS);
         }
     }
 
     private synchronized void expire(String userId, Seat seat, long generation) {
-        if (seats.get(userId) == seat && seat.generation == generation && seat.tabs.isEmpty()) {
+        if (!game.hasStarted() && seats.get(userId) == seat && seat.generation == generation && seat.tabs.isEmpty()) {
             seats.remove(userId);
             broadcast();
         }
@@ -93,6 +99,7 @@ public final class LobbyService implements AutoCloseable {
                 case "joinLobby": join(connection, playerId(payload), false, payload); break;
                 case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
                 case "updateProfile": updateProfile(connection, playerId(payload), payload); break;
+                case "startGame": startGame(connection, playerId(payload)); break;
                 case "clearLobby":
                     if (!developmentTools) error(connection, "DEV_TOOLS_DISABLED", "Lobby reset is disabled on this server.", type);
                     else clear();
@@ -128,6 +135,10 @@ public final class LobbyService implements AutoCloseable {
             return;
         }
         if (seat == null) {
+            if (game.hasStarted()) {
+                error(connection, "GAME_IN_PROGRESS", "New players cannot join a game in progress.", "joinLobby");
+                return;
+            }
             if (seats.size() >= CAPACITY) {
                 error(connection, "LOBBY_FULL", "The lobby is full. Wait for a seat to become available and try again.", "joinLobby");
                 return;
@@ -177,14 +188,56 @@ public final class LobbyService implements AutoCloseable {
         if (!validateName(connection, name, "updateProfile")) return;
         Seat seat = seats.get(userId);
         seat.displayName = name.strip().isEmpty() ? userId : name.strip();
+        game.rename(userId, seat.displayName);
         // Every tab for this identity adopts the same server-confirmed profile.
         for (Connection tab : List.copyOf(seat.tabs)) status(tab);
+        broadcast();
+    }
+
+    private void startGame(Connection connection, String userId) {
+        String boundId = connections.get(connection);
+        if (boundId == null || !seats.containsKey(boundId)) {
+            error(connection, "NOT_JOINED", "Join the lobby before starting a game.", "startGame");
+            return;
+        }
+        if (!boundId.equals(userId)) {
+            error(connection, "IDENTITY_MISMATCH", "Start the game using this connection's player identity.", "startGame");
+            return;
+        }
+        if (!boundId.equals(hostUserId())) {
+            error(connection, "NOT_HOST", "Only the first seated player can start the game.", "startGame");
+            return;
+        }
+        if (game.hasStarted()) {
+            error(connection, "GAME_ALREADY_STARTED", "The game has already started.", "startGame");
+            return;
+        }
+        if (seats.size() < 2) {
+            error(connection, "NOT_ENOUGH_PLAYERS", "At least two players must join before starting.", "startGame");
+            return;
+        }
+        if (seats.values().stream().anyMatch(seat -> seat.tabs.isEmpty())) {
+            error(connection, "PLAYERS_DISCONNECTED", "All seated players must reconnect before starting.", "startGame");
+            return;
+        }
+        List<GameSession.Profile> roster = new ArrayList<>();
+        seats.forEach((id, seat) -> roster.add(new GameSession.Profile(id, seat.displayName, seat.color, seat.number)));
+        try { game.start(boundId, roster); }
+        catch (GameSession.RuleViolation violation) {
+            error(connection, violation.code(), violation.getMessage(), "startGame");
+            return;
+        }
+        for (Seat seat : seats.values()) {
+            seat.generation++;
+            if (seat.expiry != null) { seat.expiry.cancel(false); seat.expiry = null; }
+        }
         broadcast();
     }
 
     private void clear() {
         for (Seat seat : seats.values()) if (seat.expiry != null) seat.expiry.cancel(false);
         seats.clear();
+        game.reset();
         connections.replaceAll((connection, userId) -> null);
         for (Connection connection : List.copyOf(connections.keySet())) status(connection);
         broadcast();
@@ -194,6 +247,7 @@ public final class LobbyService implements AutoCloseable {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("userId", connections.get(connection));
         payload.put("developmentTools", developmentTools);
+        payload.put("hostUserId", hostUserId());
         String userId = connections.get(connection);
         payload.put("profile", userId == null ? null : profile(userId, seats.get(userId)));
         send(connection, "lobbyStatus", payload);
@@ -202,6 +256,7 @@ public final class LobbyService implements AutoCloseable {
         // Publish names and colors before the ID roster to avoid a raw-ID flash.
         send(connection, "lobbyProfiles", profiles());
         send(connection, "lobbyUpdate", players());
+        send(connection, "gameState", gameState());
     }
     private void broadcast() {
         for (Connection connection : List.copyOf(connections.keySet())) snapshot(connection);
@@ -225,5 +280,6 @@ public final class LobbyService implements AutoCloseable {
         scheduler.shutdownNow();
         connections.clear();
         seats.clear();
+        game.reset();
     }
 }

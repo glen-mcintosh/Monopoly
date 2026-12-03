@@ -152,4 +152,53 @@ public class LobbyWebSocketTest {
         JsonObject status = a.await("lobbyStatus", value -> !value.getAsJsonObject().get("userId").isJsonNull()).getAsJsonObject();
         assertEquals("saved", status.getAsJsonObject("profile").get("displayName").getAsString());
     }
+    @Test public void gameStartPublishesIdenticalInitializedStateAndRejectsUnauthorizedCommands() throws Exception {
+        start(false, 1000);
+        Peer host = peer(), guest = peer(), observer = peer();
+        host.profile("joinLobby", "host", "Alice"); host.joined("host"); host.roster(1);
+        guest.profile("joinLobby", "guest", "Bob"); guest.joined("guest"); guest.roster(2);
+        guest.send("startGame", "host");
+        assertEquals("IDENTITY_MISMATCH", guest.await("lobbyError", value -> true).getAsJsonObject().get("code").getAsString());
+        guest.send("startGame", "guest");
+        assertEquals("NOT_HOST", guest.await("lobbyError", value -> true).getAsJsonObject().get("code").getAsString());
+        host.send("startGame", "host");
+        Predicate<JsonElement> started = value -> value.getAsJsonObject().get("status").getAsString().equals("STARTED");
+        JsonObject state = host.await("gameState", started).getAsJsonObject();
+        assertEquals(state, guest.await("gameState", started));
+        assertEquals(state, observer.await("gameState", started));
+        assertEquals("host", state.get("activePlayerId").getAsString());
+        assertEquals("Alice", state.getAsJsonArray("players").get(0).getAsJsonObject().get("displayName").getAsString());
+        for (JsonElement value : state.getAsJsonArray("players")) {
+            assertEquals(0, value.getAsJsonObject().get("position").getAsInt());
+            assertFalse(value.getAsJsonObject().get("isInJail").getAsBoolean());
+            assertEquals(1500, value.getAsJsonObject().get("balance").getAsInt());
+        }
+        observer.send("joinLobby", "outsider");
+        assertEquals("GAME_IN_PROGRESS", observer.await("lobbyError", value -> true).getAsJsonObject().get("code").getAsString());
+        host.send("startGame", "host");
+        assertEquals("GAME_ALREADY_STARTED", host.await("lobbyError", value -> true).getAsJsonObject().get("code").getAsString());
+    }
+
+    @Test public void gameRosterSurvivesDisconnectAndResetAllowsAnotherGame() throws Exception {
+        start(true, 0);
+        Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); host.roster(1);
+        guest.send("joinLobby", "guest"); guest.joined("guest"); guest.roster(2);
+        host.send("startGame", "host");
+        Predicate<JsonElement> started = value -> value.getAsJsonObject().get("status").getAsString().equals("STARTED");
+        JsonObject state = host.await("gameState", started).getAsJsonObject();
+        guest.await("gameState", started); guest.close();
+        Peer refreshed = peer(); refreshed.send("identifyPlayer", "guest"); refreshed.joined("guest");
+        assertEquals(state, refreshed.await("gameState", started));
+        host.send("clearLobby", "host");
+        JsonObject reset = refreshed.await("gameState", value -> value.getAsJsonObject().get("status").getAsString().equals("WAITING")).getAsJsonObject();
+        assertTrue(reset.get("gameId").isJsonNull()); assertEquals(0, reset.getAsJsonArray("players").size());
+        host.send("joinLobby", "new-host"); host.joined("new-host"); host.roster(1);
+        refreshed.send("joinLobby", "new-guest"); refreshed.joined("new-guest"); refreshed.roster(2);
+        host.send("startGame", "new-host");
+        JsonObject next = host.await("gameState", value -> started.test(value) && !value.getAsJsonObject().get("gameId").equals(state.get("gameId"))).getAsJsonObject();
+        assertEquals("new-host", next.get("hostUserId").getAsString());
+        assertEquals(next, refreshed.await("gameState", value -> started.test(value) && value.getAsJsonObject().get("gameId").equals(next.get("gameId"))));
+    }
+
 }
