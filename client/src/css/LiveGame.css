@@ -1,0 +1,5 @@
+.live-game-header { max-width: 60rem; margin: 1.5rem auto; padding: 1.25rem; border-radius: 1rem; background: #fff; text-align: left; }
+.live-game-header h1 { margin: .25rem 0; }
+.live-game-header h1:focus-visible { outline: 3px solid #176b50; outline-offset: 4px; }
+.lobby-game-start { padding: 1rem 0; border-top: 1px solid #d8e0dc; border-bottom: 1px solid #d8e0dc; margin-bottom: 1rem; }
+.lobby-game-start h2 { font-size: 1.1rem; }

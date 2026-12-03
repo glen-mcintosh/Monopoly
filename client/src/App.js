@@ -9,6 +9,7 @@ function App() {
     <div className="App">
       <Routes>
         <Route path="/" element={<Lobby />} />
+        <Route path="/game" element={<Lobby />} />
         <Route path="/board" element={<Game/>} />
       </Routes>
     </div>

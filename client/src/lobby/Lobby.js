@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useWebSocket } from '../WebSocketProvider';
+import GameStart from './GameStart';
+import LiveGame from '../LiveGame';
 import LobbyDevTools from '../preview/LobbyDevTools';
 import PlayerAvatar from '../players/PlayerAvatar';
 import { playerColors } from '../players/colors';
@@ -46,7 +48,8 @@ const Lobby = () => {
   const [developmentTools, setDevelopmentTools] = useState(false);
   const [pending, setPending] = useState(null);
   const [joinError, setJoinError] = useState('');
-  const { sendMessage, subscribe, connectionStatus, isConnected } = useWebSocket();
+  const connection = useWebSocket();
+  const { sendMessage, subscribe, connectionStatus, isConnected, gameState } = connection;
   const hasJoined = isConnected && memberId === userId && users.includes(userId);
   const ownProfile = profiles.find(player => player.userId === userId);
   const name = draft.displayName.trim();
@@ -126,6 +129,7 @@ const Lobby = () => {
     seats[slot] = player;
   });
 
+  if (gameState?.status === 'STARTED') return <LiveGame connection={connection} />;
   return (
     <main className="lobby-screen"><div className="lobby-layout">
       <section className="lobby-card" aria-labelledby="lobby-title">
@@ -144,6 +148,7 @@ const Lobby = () => {
             {player?.userId === userId && <span className="lobby-you">You</span>}
           </li>)}
         </ol>
+        <GameStart connection={connection} />
         <form className="lobby-profile" onSubmit={submit}>
           <label htmlFor="display-name">Your display name</label>
           <input id="display-name" value={draft.displayName}
@@ -152,7 +157,7 @@ const Lobby = () => {
           <p id="display-name-hint" className="lobby-note">Optional, up to 24 characters. Leave blank to use your player ID.</p>
 
           <div className="lobby-join">
-            <button type="submit" className="lobby-join-button" disabled={!isConnected || !!pending || !validName || (hasJoined && unchanged)} aria-describedby="lobby-join-hint">
+            <button type="submit" className="lobby-join-button" disabled={!isConnected || !!pending || !validName || (hasJoined && unchanged) || (!hasJoined && gameState?.lobbyPlayers?.length >= 4)} aria-describedby="lobby-join-hint">
               {pending === 'updateProfile' ? 'Saving…' : pending ? 'Joining…' : hasJoined ? unchanged ? 'Joined' : 'Save profile' : 'Join Lobby'}
             </button>
             <p id="lobby-join-hint">{joinHint}</p>

@@ -88,3 +88,5 @@ To test server dice without the browser console, join two players in separate br
 
 
 Backend Foundation lifecycle coverage runs through the real WebSocket transport for 2–4 clients, including turn/movement wraparound, retries, reconnects, races, and reset. See the [server automation reference](server/README.md#automated-backend-verification) for focused commands and fixture boundaries. [Backend CI](.github/workflows/backend.yml) verifies Java 17/21 and executable JAR packaging; browser/visual checks remain separate work.
+
+The lobby at `/` (also `/game`) now opens the shared game when the server confirms it has started. Only the confirmed host can start with 2–4 connected players. Refresh restores that view; unjoined visitors can view an ongoing game without taking a seat. `/board` remains the standalone local preview. Live turn controls and movement animation are follow-up frontend tickets.
