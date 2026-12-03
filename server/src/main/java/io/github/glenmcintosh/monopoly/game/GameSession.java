@@ -6,14 +6,20 @@ import java.util.*;
 public final class GameSession {
     public static final int STARTING_BALANCE = 1500;
     public enum Status { WAITING, STARTED }
+    public enum Phase { AWAITING_ROLL, RESOLVING_MOVEMENT, RESOLVING_SPACE, AWAITING_END_TURN }
+    public enum Action { ROLL_DICE, END_TURN }
+    /** Only a server-side rule resolver may report these outcomes; never accept them from clients. */
+    public enum SpaceResolution { PENDING, RESOLVED, EXTRA_ROLL }
     public record Profile(String userId, String displayName, String color, int number) {}
     public record Player(String userId, String displayName, String color, int number,
-                         int position, boolean isInJail, int balance) {}
+                         int position, boolean isInJail, int balance, boolean connected) {}
     public record Snapshot(String gameId, Status status, String hostUserId, List<Player> players,
-                           List<String> turnOrder, String activePlayerId, long revision) {
+                           List<String> turnOrder, String activePlayerId, long revision,
+                           Phase phase, long turnNumber, List<Action> availableActions) {
         public Snapshot {
             players = List.copyOf(players);
             turnOrder = List.copyOf(turnOrder);
+            availableActions = List.copyOf(availableActions);
         }
     }
     public static final class RuleViolation extends RuntimeException {
@@ -25,9 +31,17 @@ public final class GameSession {
 
     public synchronized boolean hasStarted() { return state != null; }
 
+    private static Snapshot build(String gameId, Status status, String host, List<Player> players,
+                                  List<String> order, String active, long revision, Phase phase, long turn) {
+        boolean connected = players.stream().anyMatch(p -> p.userId().equals(active) && p.connected());
+        List<Action> actions = !connected ? List.of() : phase == Phase.AWAITING_ROLL ? List.of(Action.ROLL_DICE)
+            : phase == Phase.AWAITING_END_TURN ? List.of(Action.END_TURN) : List.of();
+        return new Snapshot(gameId, status, host, players, order, active, revision, phase, turn, actions);
+    }
+
     public synchronized Snapshot snapshot(String lobbyHostUserId) {
         return state == null
-            ? new Snapshot(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0)
+            ? build(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0, null, 0)
             : state;
     }
 
@@ -47,12 +61,53 @@ public final class GameSession {
         if (!identities.contains(hostUserId))
             throw new RuleViolation("INVALID_ROSTER", "The host must belong to the game roster.");
         List<Player> players = roster.stream().sorted(Comparator.comparingInt(Profile::number))
-            .map(p -> new Player(p.userId(), p.displayName(), p.color(), p.number(), 0, false, STARTING_BALANCE))
+            .map(p -> new Player(p.userId(), p.displayName(), p.color(), p.number(), 0, false, STARTING_BALANCE, true))
             .toList();
         List<String> order = players.stream().map(Player::userId).toList();
-        // No state is assigned until all roster validation and initialization have succeeded.
-        state = new Snapshot(UUID.randomUUID().toString(), Status.STARTED, hostUserId,
-            players, order, order.get(0), 1);
+        state = build(UUID.randomUUID().toString(), Status.STARTED, hostUserId,
+            players, order, order.get(0), 1, Phase.AWAITING_ROLL, 1);
+    }
+
+    private void requireTurn(String gameId, long turnNumber, String userId, Phase expected) {
+        if (state == null) throw new RuleViolation("GAME_NOT_STARTED", "Start a game before taking a turn.");
+        if (!state.gameId().equals(gameId)) throw new RuleViolation("WRONG_GAME", "This action belongs to another game.");
+        if (state.turnNumber() != turnNumber) throw new RuleViolation("STALE_TURN", "Refresh game state before taking this action.");
+        Player player = state.players().stream().filter(p -> p.userId().equals(userId)).findFirst()
+            .orElseThrow(() -> new RuleViolation("NOT_GAME_PLAYER", "Only a game participant can take a turn."));
+        if (!state.activePlayerId().equals(userId)) throw new RuleViolation("NOT_YOUR_TURN", "Wait for your turn.");
+        if (!player.connected()) throw new RuleViolation("PLAYER_DISCONNECTED", "Reconnect before continuing your turn.");
+        if (state.phase() != expected) throw new RuleViolation("INVALID_TURN_PHASE", "This action is not available in the current turn phase.");
+    }
+
+    private void transition(String active, Phase phase, long turn) {
+        state = build(state.gameId(), state.status(), state.hostUserId(), state.players(), state.turnOrder(),
+            active, state.revision() + 1, phase, turn);
+    }
+
+    /** Domain hook for the server dice command in ticket #34; no dice are generated here. */
+    public synchronized void beginRoll(String gameId, long turnNumber, String userId) {
+        requireTurn(gameId, turnNumber, userId, Phase.AWAITING_ROLL);
+        transition(userId, Phase.RESOLVING_MOVEMENT, turnNumber);
+    }
+
+    /** Called by the authoritative movement processor, never by an animation acknowledgement. */
+    public synchronized void movementCompleted(String gameId, long turnNumber, String userId) {
+        requireTurn(gameId, turnNumber, userId, Phase.RESOLVING_MOVEMENT);
+        transition(userId, Phase.RESOLVING_SPACE, turnNumber);
+    }
+
+    /** Purchases/Jail/cards can leave resolution pending; future doubles rules may grant another roll. */
+    public synchronized void resolveSpace(String gameId, long turnNumber, String userId, SpaceResolution resolution) {
+        requireTurn(gameId, turnNumber, userId, Phase.RESOLVING_SPACE);
+        Objects.requireNonNull(resolution);
+        if (resolution == SpaceResolution.PENDING) return;
+        transition(userId, resolution == SpaceResolution.EXTRA_ROLL ? Phase.AWAITING_ROLL : Phase.AWAITING_END_TURN, turnNumber);
+    }
+
+    public synchronized void endTurn(String gameId, long turnNumber, String userId) {
+        requireTurn(gameId, turnNumber, userId, Phase.AWAITING_END_TURN);
+        int next = (state.turnOrder().indexOf(userId) + 1) % state.turnOrder().size();
+        transition(state.turnOrder().get(next), Phase.AWAITING_ROLL, Math.addExact(turnNumber, 1));
     }
 
     public synchronized void rename(String userId, String displayName) {
@@ -60,9 +115,17 @@ public final class GameSession {
         if (state == null || state.players().stream().noneMatch(p -> p.userId().equals(userId)
                 && !p.displayName().equals(displayName))) return;
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
-            ? new Player(p.userId(), displayName, p.color(), p.number(), p.position(), p.isInJail(), p.balance()) : p).toList();
-        state = new Snapshot(state.gameId(), state.status(), state.hostUserId(), players,
-            state.turnOrder(), state.activePlayerId(), state.revision() + 1);
+            ? new Player(p.userId(), displayName, p.color(), p.number(), p.position(), p.isInJail(), p.balance(), p.connected()) : p).toList();
+        state = build(state.gameId(), state.status(), state.hostUserId(), players,
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber());
+    }
+
+    public synchronized void setConnected(String userId, boolean connected) {
+        if (state == null || state.players().stream().noneMatch(p -> p.userId().equals(userId) && p.connected() != connected)) return;
+        List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
+            ? new Player(p.userId(), p.displayName(), p.color(), p.number(), p.position(), p.isInJail(), p.balance(), connected) : p).toList();
+        state = build(state.gameId(), state.status(), state.hostUserId(), players,
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber());
     }
 
     public synchronized void reset() { state = null; }

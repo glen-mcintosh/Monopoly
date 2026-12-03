@@ -15,7 +15,7 @@ public final class LobbyService implements AutoCloseable {
     public interface Connection { void send(String message) throws IOException; }
     private static final int CAPACITY = 4;
     public static final List<String> COLORS = List.of("#f44336", "#2196f3", "#4caf50", "#ffeb3b");
-    private final GameSession game = new GameSession();
+    private final GameSession game;
     private final Gson gson = new GsonBuilder().serializeNulls().create();
     private final LinkedHashMap<String, Seat> seats = new LinkedHashMap<>();
     private final Map<Connection, String> connections = new HashMap<>();
@@ -33,6 +33,11 @@ public final class LobbyService implements AutoCloseable {
     }
 
     public LobbyService(long graceMillis, boolean developmentTools) {
+        this(graceMillis, developmentTools, new GameSession());
+    }
+
+    LobbyService(long graceMillis, boolean developmentTools, GameSession game) {
+        this.game = Objects.requireNonNull(game);
         if (graceMillis < 0) throw new IllegalArgumentException("Reconnect grace must be nonnegative");
         this.graceMillis = graceMillis;
         this.developmentTools = developmentTools;
@@ -72,6 +77,10 @@ public final class LobbyService implements AutoCloseable {
         Seat seat = seats.get(userId);
         if (seat == null) return;
         seat.tabs.remove(connection);
+        if (seat.tabs.isEmpty() && game.hasStarted()) {
+            game.setConnected(userId, false);
+            broadcast();
+        }
         if (seat.tabs.isEmpty() && !game.hasStarted()) {
             long generation = ++seat.generation;
             seat.expiry = scheduler.schedule(() -> expire(userId, seat, generation), graceMillis, TimeUnit.MILLISECONDS);
@@ -100,6 +109,7 @@ public final class LobbyService implements AutoCloseable {
                 case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
                 case "updateProfile": updateProfile(connection, playerId(payload), payload); break;
                 case "startGame": startGame(connection, playerId(payload)); break;
+                case "endTurn": endTurn(connection, payload); break;
                 case "clearLobby":
                     if (!developmentTools) error(connection, "DEV_TOOLS_DISABLED", "Lobby reset is disabled on this server.", type);
                     else clear();
@@ -160,6 +170,7 @@ public final class LobbyService implements AutoCloseable {
         seat.generation++;
         if (seat.expiry != null) { seat.expiry.cancel(false); seat.expiry = null; }
         seat.tabs.add(connection);
+        game.setConnected(userId, true);
         connections.put(connection, userId);
         status(connection);
         broadcast();
@@ -230,6 +241,31 @@ public final class LobbyService implements AutoCloseable {
         for (Seat seat : seats.values()) {
             seat.generation++;
             if (seat.expiry != null) { seat.expiry.cancel(false); seat.expiry = null; }
+        }
+        broadcast();
+    }
+
+    private void endTurn(Connection connection, JsonObject payload) {
+        String userId = playerId(payload);
+        String gameId = string(payload.get("gameId"));
+        JsonElement rawTurn = payload.get("turnNumber");
+        if (rawTurn == null || !rawTurn.isJsonPrimitive() || !rawTurn.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException();
+        long turnNumber = rawTurn.getAsBigDecimal().longValueExact();
+        if (turnNumber < 1 || gameId.isBlank()) throw new IllegalArgumentException();
+        String boundId = connections.get(connection);
+        if (boundId == null) {
+            error(connection, "NOT_JOINED", "Join the lobby before taking a turn.", "endTurn");
+            return;
+        }
+        if (!boundId.equals(userId)) {
+            error(connection, "IDENTITY_MISMATCH", "Use this connection's player identity.", "endTurn");
+            return;
+        }
+        try { game.endTurn(gameId, turnNumber, boundId); }
+        catch (GameSession.RuleViolation violation) {
+            error(connection, violation.code(), violation.getMessage(), "endTurn");
+            return;
         }
         broadcast();
     }
