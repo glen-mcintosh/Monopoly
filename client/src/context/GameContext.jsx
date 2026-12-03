@@ -8,7 +8,7 @@ export const useGame = () => {
     return useContext(GameContext);
 };
 
-export const GameProvider = ({ children, profiles }) => {
+export const GameProvider = ({ children, profiles, authoritativePlayers }) => {
 
     const [playerPositions, setPlayerPositions] = useState([
         { id: 1, position: 0, isInJail: false, color: '#f44336' },
@@ -61,7 +61,7 @@ export const GameProvider = ({ children, profiles }) => {
     };
 
     const value = {
-        playerPositions,
+        playerPositions: authoritativePlayers || playerPositions,
         movePlayer,
         resetPlayer,
         setPlayerJailPreview,
