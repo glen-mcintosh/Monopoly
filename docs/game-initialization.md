@@ -83,7 +83,7 @@ Once started, new identities cannot join the game. Existing identities can use `
 
 Development-only `clearLobby` resets both the game and lobby, unbinds connections, and broadcasts an empty waiting state. Production reset remains disabled by default. A server restart clears all state; reconnect restoration works only while that server process remains alive. No persistent saves are promised.
 
-The current React board remains a local preview. It does not consume `gameState` or send `startGame`, and its movement controls do not alter server game state. UI synchronization is ticket #36.
+The board itself remains a local movement preview. The Server dice test section in its player panel consumes `gameState`, lets the host send `startGame`, and lets the active player send `rollDice` and inspect the result. Local movement controls do not alter server game state; synchronizing board marker positions remains ticket #36.
 
 ## Automated verification
 

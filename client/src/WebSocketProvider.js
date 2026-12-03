@@ -7,6 +7,8 @@ export const WebSocketProvider = ({ url, children }) => {
   const identity = useRef(null);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
   const [players, setPlayers] = useState([]);
+  const [gameState, setGameState] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
   const [hasProfileSnapshot, setHasProfileSnapshot] = useState(false);
   const subscribers = useRef(new Map());
 
@@ -17,6 +19,8 @@ export const WebSocketProvider = ({ url, children }) => {
     const scheduleRetry = () => {
       if (stopped || retryTimer) return;
       setConnectionStatus('disconnected');
+      setCurrentUserId(null);
+      setGameState(null);
       retryTimer = setTimeout(() => {
         retryTimer = undefined;
         connect();
@@ -25,6 +29,8 @@ export const WebSocketProvider = ({ url, children }) => {
     const connect = () => {
       if (stopped) return;
       setConnectionStatus('connecting');
+      setCurrentUserId(null);
+      setGameState(null);
       let socket;
       try { socket = new WebSocket(url); } catch { scheduleRetry(); return; }
       ws.current = socket;
@@ -55,6 +61,11 @@ export const WebSocketProvider = ({ url, children }) => {
         if (!isCurrent()) return;
         try {
           const { type, payload } = JSON.parse(event.data);
+          if (type === 'lobbyStatus' && payload && typeof payload === 'object') {
+            setCurrentUserId(typeof payload.userId === 'string' ? payload.userId : null);
+          }
+          if (type === 'gameState' && payload && ['WAITING', 'STARTED'].includes(payload.status)
+              && Array.isArray(payload.players)) setGameState(payload);
           if (type === 'lobbyProfiles' && Array.isArray(payload)) {
             setPlayers(payload.filter(player => player && typeof player.userId === 'string' && typeof player.displayName === 'string' && typeof player.color === 'string'));
             setHasProfileSnapshot(true);
@@ -105,7 +116,7 @@ export const WebSocketProvider = ({ url, children }) => {
   }, []);
 
   return (
-    <WSContext.Provider value={{ players, hasProfileSnapshot, connectionStatus, isConnected: connectionStatus === 'connected', sendMessage, subscribe }}>
+    <WSContext.Provider value={{ players, hasProfileSnapshot, gameState, currentUserId, connectionStatus, isConnected: connectionStatus === 'connected', sendMessage, subscribe }}>
       {children}
     </WSContext.Provider>
   );

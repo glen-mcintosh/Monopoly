@@ -3,6 +3,7 @@ import { useGame } from '../context/GameContext';
 import { boardConfig } from '../board/BoardConfig';
 import PlayerToken, { playerName } from '../board/PlayerToken';
 import '../css/BoardPreviewPanel.css';
+import ServerDiceTest from './ServerDiceTest';
 
 const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview }) => {
   const name = playerName(player);
@@ -65,6 +66,7 @@ const BoardPreviewPanel = () => {
           <PlayerControls key={player.userId || player.id} player={player} movePlayer={movePlayer} resetPlayer={resetPlayer} setPlayerJailPreview={setPlayerJailPreview} />
         ))}
       </div>
+      <ServerDiceTest />
     </aside>
   );
 };

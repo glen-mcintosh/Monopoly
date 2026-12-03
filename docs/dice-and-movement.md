@@ -1,6 +1,6 @@
 # Server dice and movement
 
-Backend Foundation #34 adds `rollDice` to the [turn state protocol](turn-state.md). Dice and movement are authoritative server state. Dice animation and live-board integration remain separate UI work (#2 and #36).
+Backend Foundation #34 adds `rollDice` to the [turn state protocol](turn-state.md). Dice and movement are authoritative server state. The Board Preview panel includes a server dice test section: the host can start a game, and the active player can roll and see both dice, total, and server destination. Dice animation and live-board movement remain separate UI work (#2 and #36).
 
 ## Request
 
@@ -83,3 +83,11 @@ mvn -f server/pom.xml clean verify
 ```
 
 Tests inject exact dice rather than asserting statistical distributions. `DiceMovementTest` covers all 36 valid pairs, exact GO and cross-GO wrapping, source errors, pending effects, reset, and the client board index contract. `DiceCommandTest` covers forged outcomes, invalid identities/turns, shared-tab races, matching snapshots, and reconnect. Real WebSocket tests cover accepted/rejected roll requests, broadcast equality, refresh, and multi-turn wrapping using explicit server rule fixtures.
+
+## Test from the player panel
+
+Join the lobby from two distinct browser profiles, then open `/board` in the first player's browser. In **Server dice test**, the host can choose **Start server game**, then the active player can choose **Roll test dice**. The returned dice values, total, and origin/destination appear in the panel, including a GO-crossing note where applicable.
+
+The controls use the current socket's server-confirmed identity and cached `gameState`; they send no client-selected dice or movement. Pending requests disable repeat clicks, surface matching server errors, and time out after 10 seconds. Disconnects disable actions and clear cached game state until a fresh snapshot arrives. A browser receiving a completed roll also displays it without rolling again.
+
+The numbered-space movement and Jail controls remain local previews. The dice test does not move those preview markers. After a server roll, landing rules remain pending; use the existing lobby development reset (when enabled), or restart the server and rejoin, to test a fresh game. No rule-resolution bypass is added.
