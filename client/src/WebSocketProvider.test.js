@@ -139,3 +139,29 @@ test('board-only refresh and reconnect resume the stored lobby identity', () => 
   open(1);
   expect(sockets[1].send).toHaveBeenCalledWith(identify);
 });
+
+test('the preview dice control uses cached server state and leaves local board positions alone', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  const view = render(<WebSocketProvider url="ws://test"><Consumer /></WebSocketProvider>);
+  const receive = (type, payload) => act(() => sockets[0].onmessage({ data: JSON.stringify({ type, payload }) }));
+  act(() => { sockets[0].readyState = 1; sockets[0].onopen(); });
+  const profiles = [
+    { userId: 'user-12345678', displayName: 'Alice', color: '#2196f3', number: 1 },
+    { userId: 'user-87654321', displayName: 'Bob', color: '#4caf50', number: 2 },
+  ];
+  receive('lobbyStatus', { userId: 'user-12345678' }); receive('lobbyProfiles', profiles);
+  const state = { gameId: 'game-1', status: 'STARTED', players: profiles, hostUserId: 'user-12345678',
+    activePlayerId: 'user-12345678', phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], turnNumber: 1, revision: 1, lastRoll: null };
+  receive('gameState', state);
+  view.rerender(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
+  userEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
+  expect(sockets[0].send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: 'game-1', turnNumber: 1 } }));
+  receive('gameState', { ...state, phase: 'RESOLVING_SPACE', availableActions: [], revision: 2,
+    lastRoll: { gameId: 'game-1', userId: 'user-12345678', turnNumber: 1, die1: 2, die2: 5, total: 7, origin: 0, destination: 7 } });
+  expect(screen.getByRole('status', { name: 'Server dice result' })).toHaveTextContent('2 + 5 = 7');
+  expect(screen.getByRole('img', { name: 'Alice: GO' })).toBeInTheDocument();
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  expect(screen.getByRole('button', { name: 'Start server game' })).toBeDisabled();
+  act(() => jest.advanceTimersByTime(1000)); act(() => { sockets[1].readyState = 1; sockets[1].onopen(); });
+  expect(screen.getByRole('button', { name: 'Start server game' })).toBeDisabled();
+});

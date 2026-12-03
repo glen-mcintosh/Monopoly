@@ -1,6 +1,6 @@
 # Game initialization protocol
 
-Backend Foundation sprint #31, implementation ticket #32. This is an in-memory initialization API; the [turn state protocol](turn-state.md) adds validated turn phases and end-turn. Actual dice, landing effects, and a live-game UI remain later tickets.
+Backend Foundation sprint #31, implementation ticket #32. This is an in-memory initialization API; the [turn state protocol](turn-state.md) adds validated turn phases and end-turn. The [dice and movement protocol](dice-and-movement.md) adds server-generated rolls. Landing effects and a live-game UI remain future work.
 
 ## Starting a game
 
@@ -21,7 +21,7 @@ The server publishes `gameState` after the existing lobby profile and roster mes
 Before game start:
 
 ```json
-{"type":"gameState","payload":{"gameId":null,"status":"WAITING","hostUserId":"user-12345678","players":[],"turnOrder":[],"activePlayerId":null,"revision":0,"phase":null,"turnNumber":0,"availableActions":[]}}
+{"type":"gameState","payload":{"gameId":null,"status":"WAITING","hostUserId":"user-12345678","players":[],"turnOrder":[],"activePlayerId":null,"revision":0,"phase":null,"turnNumber":0,"availableActions":[],"lastRoll":null}}
 ```
 
 `hostUserId` is `null` when the lobby has no seats. The existing `lobbyStatus` also includes `hostUserId` at the time that status is sent; use the current `gameState` for host changes after roster updates.
@@ -44,7 +44,8 @@ After game start (example with shortened IDs):
     "revision":1,
     "phase":"AWAITING_ROLL",
     "turnNumber":1,
-    "availableActions":["ROLL_DICE"]
+    "availableActions":["ROLL_DICE"],
+    "lastRoll":null
   }
 }
 ```
@@ -53,7 +54,7 @@ After game start (example with shortened IDs):
 - `players` and `turnOrder` are fixed by ascending seat number. Seat numbers can have gaps after pre-game departures; join-order host selection is independent of seat-number turn order.
 - Each player starts at board position `0` (GO), outside Jail, with an integer balance of `1500`. Transactions and salary are not implemented.
 - Generated `userId` remains the identity key. Duplicate display names remain separate players, and the lobby-assigned color and seat are retained.
-- `activePlayerId` initially identifies the first player in seat order. The [turn state protocol](turn-state.md) defines phases and validated end-turn. Actual rolling is ticket #34.
+- `activePlayerId` initially identifies the first player in seat order. The [turn state protocol](turn-state.md) defines phases and validated end-turn. Server rolling follows the [dice and movement protocol](dice-and-movement.md).
 - `revision` starts at `1` and increases for actual turn-phase, connection-state, and display-name changes. Renaming preserves roster membership and gameplay fields. Waiting snapshots use revision `0`; revisions are scoped to `gameId`, not server lifetime. Client resynchronization/stale-event handling is ticket #36.
 
 Snapshots are immutable in the domain layer. Lobby commands and publications are serialized by the existing lobby service lock, so concurrent start requests produce one game and one rejection.
@@ -82,7 +83,7 @@ Once started, new identities cannot join the game. Existing identities can use `
 
 Development-only `clearLobby` resets both the game and lobby, unbinds connections, and broadcasts an empty waiting state. Production reset remains disabled by default. A server restart clears all state; reconnect restoration works only while that server process remains alive. No persistent saves are promised.
 
-The current React board remains a local preview. It does not consume `gameState` or send `startGame`, and its movement controls do not alter server game state. UI synchronization is ticket #36.
+The board itself remains a local movement preview. The Server dice test section in its player panel consumes `gameState`, lets the host send `startGame`, and lets the active player send `rollDice` and inspect the result. Local movement controls do not alter server game state; synchronizing board marker positions remains ticket #36.
 
 ## Automated verification
 

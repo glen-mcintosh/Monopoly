@@ -4,6 +4,7 @@ import java.util.*;
 
 /** In-memory game domain, independent of JSON, sockets, and lobby connection state. */
 public final class GameSession {
+    public static final int BOARD_SIZE = 40;
     public static final int STARTING_BALANCE = 1500;
     public enum Status { WAITING, STARTED }
     public enum Phase { AWAITING_ROLL, RESOLVING_MOVEMENT, RESOLVING_SPACE, AWAITING_END_TURN }
@@ -13,9 +14,11 @@ public final class GameSession {
     public record Profile(String userId, String displayName, String color, int number) {}
     public record Player(String userId, String displayName, String color, int number,
                          int position, boolean isInJail, int balance, boolean connected) {}
+    public record RollResult(String gameId, long turnNumber, String userId, int die1, int die2,
+                             int total, int origin, int destination, boolean passedGo) {}
     public record Snapshot(String gameId, Status status, String hostUserId, List<Player> players,
                            List<String> turnOrder, String activePlayerId, long revision,
-                           Phase phase, long turnNumber, List<Action> availableActions) {
+                           Phase phase, long turnNumber, List<Action> availableActions, RollResult lastRoll) {
         public Snapshot {
             players = List.copyOf(players);
             turnOrder = List.copyOf(turnOrder);
@@ -27,21 +30,25 @@ public final class GameSession {
         public RuleViolation(String code, String message) { super(message); this.code = code; }
         public String code() { return code; }
     }
+    private final DiceSource dice;
     private Snapshot state;
+
+    public GameSession() { this(new SecureDiceSource()); }
+    public GameSession(DiceSource dice) { this.dice = Objects.requireNonNull(dice); }
 
     public synchronized boolean hasStarted() { return state != null; }
 
     private static Snapshot build(String gameId, Status status, String host, List<Player> players,
-                                  List<String> order, String active, long revision, Phase phase, long turn) {
+                                  List<String> order, String active, long revision, Phase phase, long turn, RollResult lastRoll) {
         boolean connected = players.stream().anyMatch(p -> p.userId().equals(active) && p.connected());
         List<Action> actions = !connected ? List.of() : phase == Phase.AWAITING_ROLL ? List.of(Action.ROLL_DICE)
             : phase == Phase.AWAITING_END_TURN ? List.of(Action.END_TURN) : List.of();
-        return new Snapshot(gameId, status, host, players, order, active, revision, phase, turn, actions);
+        return new Snapshot(gameId, status, host, players, order, active, revision, phase, turn, actions, lastRoll);
     }
 
     public synchronized Snapshot snapshot(String lobbyHostUserId) {
         return state == null
-            ? build(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0, null, 0)
+            ? build(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0, null, 0, null)
             : state;
     }
 
@@ -65,7 +72,7 @@ public final class GameSession {
             .toList();
         List<String> order = players.stream().map(Player::userId).toList();
         state = build(UUID.randomUUID().toString(), Status.STARTED, hostUserId,
-            players, order, order.get(0), 1, Phase.AWAITING_ROLL, 1);
+            players, order, order.get(0), 1, Phase.AWAITING_ROLL, 1, null);
     }
 
     private void requireTurn(String gameId, long turnNumber, String userId, Phase expected) {
@@ -81,10 +88,31 @@ public final class GameSession {
 
     private void transition(String active, Phase phase, long turn) {
         state = build(state.gameId(), state.status(), state.hostUserId(), state.players(), state.turnOrder(),
-            active, state.revision() + 1, phase, turn);
+            active, state.revision() + 1, phase, turn, state.lastRoll());
     }
 
-    /** Domain hook for the server dice command in ticket #34; no dice are generated here. */
+    /** Validate before drawing; publish dice and movement together as one immutable state change. */
+    public synchronized void rollDice(String gameId, long turnNumber, String userId) {
+        requireTurn(gameId, turnNumber, userId, Phase.AWAITING_ROLL);
+        DiceSource.Roll rolled;
+        try { rolled = Objects.requireNonNull(dice.roll()); }
+        catch (RuntimeException failure) {
+            throw new RuleViolation("DICE_UNAVAILABLE", "Unable to roll dice. Try again without changing your turn.");
+        }
+        Player player = state.players().stream().filter(p -> p.userId().equals(userId)).findFirst().orElseThrow();
+        int distance = player.position() + rolled.total();
+        int destination = distance % BOARD_SIZE;
+        RollResult result = new RollResult(gameId, turnNumber, userId, rolled.die1(), rolled.die2(),
+            rolled.total(), player.position(), destination, distance >= BOARD_SIZE);
+        List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
+            ? new Player(p.userId(), p.displayName(), p.color(), p.number(), destination,
+                p.isInJail(), p.balance(), p.connected()) : p).toList();
+        // All landing effects remain unresolved until an authoritative rule processor handles them.
+        state = build(state.gameId(), state.status(), state.hostUserId(), players, state.turnOrder(),
+            userId, state.revision() + 1, Phase.RESOLVING_SPACE, turnNumber, result);
+    }
+
+    /** Internal hook for future asynchronous rule processors; clients use atomic rollDice instead. */
     public synchronized void beginRoll(String gameId, long turnNumber, String userId) {
         requireTurn(gameId, turnNumber, userId, Phase.AWAITING_ROLL);
         transition(userId, Phase.RESOLVING_MOVEMENT, turnNumber);
@@ -117,7 +145,7 @@ public final class GameSession {
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
             ? new Player(p.userId(), displayName, p.color(), p.number(), p.position(), p.isInJail(), p.balance(), p.connected()) : p).toList();
         state = build(state.gameId(), state.status(), state.hostUserId(), players,
-            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber());
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll());
     }
 
     public synchronized void setConnected(String userId, boolean connected) {
@@ -125,7 +153,7 @@ public final class GameSession {
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
             ? new Player(p.userId(), p.displayName(), p.color(), p.number(), p.position(), p.isInJail(), p.balance(), connected) : p).toList();
         state = build(state.gameId(), state.status(), state.hostUserId(), players,
-            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber());
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll());
     }
 
     public synchronized void reset() { state = null; }

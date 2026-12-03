@@ -23,3 +23,5 @@ The tests cover service behavior and real WebSocket traffic using ephemeral port
 Manual testing guides remain local under `../docs/testing/`. Existing `../docs/*-testing.md` guides are also ignored and may be present in a developer's checkout.
 
 See the [turn state protocol](../docs/turn-state.md) for turn phases, end-turn validation, internal rule hooks, and disconnect behavior.
+
+The [dice and movement protocol](../docs/dice-and-movement.md) covers secure server-generated dice, authoritative movement results, and deferred landing-rule behavior. `DiceSource` is injectable for deterministic testing; production uses `SecureDiceSource`.

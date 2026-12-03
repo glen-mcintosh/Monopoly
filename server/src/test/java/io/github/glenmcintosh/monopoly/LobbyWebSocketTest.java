@@ -2,6 +2,7 @@ package io.github.glenmcintosh.monopoly;
 
 import com.google.gson.*;
 import io.github.glenmcintosh.monopoly.game.GameSession;
+import io.github.glenmcintosh.monopoly.game.DiceSource;
 import org.eclipse.jetty.server.NetworkConnector;
 import org.junit.*;
 import static org.junit.Assert.*;
@@ -24,7 +25,10 @@ public class LobbyWebSocketTest {
     private final HttpClient http = HttpClient.newBuilder().executor(executor).connectTimeout(Duration.ofSeconds(3)).build();
 
     private void start(boolean dev, long grace) throws Exception {
-        game = new GameSession();
+        start(dev, grace, new GameSession());
+    }
+    private void start(boolean dev, long grace, GameSession session) throws Exception {
+        game = session;
         lobby = new LobbyService(grace, dev, game);
         server = Server.create(0, lobby);
         server.start();
@@ -253,6 +257,56 @@ public class LobbyWebSocketTest {
         returned.raw(endCommand("host", id, 1));
         JsonObject next = guest.await("gameState", v -> v.getAsJsonObject().get("turnNumber").getAsLong() == 2).getAsJsonObject();
         assertEquals("guest", next.get("activePlayerId").getAsString());
+    }
+
+    private String rollCommand(String userId, String gameId, long turn) {
+        return new Gson().toJson(Map.of("type", "rollDice", "payload", Map.of("userId", userId, "gameId", gameId, "turnNumber", turn)));
+    }
+    @Test public void diceAndMovementBroadcastTogetherAndRefreshRetainsTheAcceptedRoll() throws Exception {
+        start(false, 0, new GameSession(() -> new DiceSource.Roll(2, 5)));
+        Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        String id = lobby.gameState().gameId();
+        guest.raw(rollCommand("guest", id, 1)); assertEquals("NOT_YOUR_TURN", guest.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
+        host.raw(new Gson().toJson(Map.of("type", "rollDice", "payload", Map.of("userId", "host", "gameId", id, "turnNumber", 1, "die1", 6))));
+        assertEquals("INVALID_MESSAGE", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
+        host.raw(rollCommand("host", id, 1));
+        Predicate<JsonElement> rolled = v -> !v.getAsJsonObject().get("lastRoll").isJsonNull();
+        JsonObject result = host.await("gameState", rolled).getAsJsonObject(); assertEquals(result, guest.await("gameState", rolled));
+        JsonObject dice = result.getAsJsonObject("lastRoll");
+        assertEquals(2, dice.get("die1").getAsInt()); assertEquals(5, dice.get("die2").getAsInt()); assertEquals(7, dice.get("total").getAsInt());
+        assertEquals(0, dice.get("origin").getAsInt()); assertEquals(7, dice.get("destination").getAsInt()); assertFalse(dice.get("passedGo").getAsBoolean());
+        assertEquals(7, result.getAsJsonArray("players").get(0).getAsJsonObject().get("position").getAsInt());
+        assertEquals("RESOLVING_SPACE", result.get("phase").getAsString()); assertEquals(0, result.getAsJsonArray("availableActions").size());
+        host.raw(rollCommand("host", id, 1)); assertEquals("INVALID_TURN_PHASE", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
+        host.raw(endCommand("host", id, 1)); assertEquals("INVALID_TURN_PHASE", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
+        host.close(); Peer returned = peer(); returned.send("identifyPlayer", "host"); returned.joined("host");
+        JsonObject restored = returned.await("gameState", rolled).getAsJsonObject(); assertEquals(dice, restored.get("lastRoll"));
+        assertEquals(result.get("players"), restored.get("players")); assertEquals(id, restored.get("gameId").getAsString());
+    }
+    @Test public void serverMovementWrapsAcrossGoOverSuccessiveRealSocketTurns() throws Exception {
+        start(false, 1000, new GameSession(() -> new DiceSource.Roll(6, 6)));
+        Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        String id = lobby.gameState().gameId(); JsonObject latest = null;
+        for (long turn = 1; turn <= 7; turn++) {
+            Peer active = turn % 2 == 1 ? host : guest; String user = turn % 2 == 1 ? "host" : "guest"; final long expected = turn;
+            active.raw(rollCommand(user, id, turn));
+            latest = active.await("gameState", v -> !v.getAsJsonObject().get("lastRoll").isJsonNull()
+                && v.getAsJsonObject().getAsJsonObject("lastRoll").get("turnNumber").getAsLong() == expected).getAsJsonObject();
+            if (turn < 7) {
+                // This fixture supplies an explicit server landing resolution; production has no bypass.
+                game.resolveSpace(id, turn, user, GameSession.SpaceResolution.RESOLVED);
+                active.raw(endCommand(user, id, turn));
+                active.await("gameState", v -> v.getAsJsonObject().get("turnNumber").getAsLong() == expected + 1);
+            }
+        }
+        JsonObject result = latest.getAsJsonObject("lastRoll");
+        assertEquals(36, result.get("origin").getAsInt()); assertEquals(8, result.get("destination").getAsInt()); assertTrue(result.get("passedGo").getAsBoolean());
+        assertEquals(1500, latest.getAsJsonArray("players").get(0).getAsJsonObject().get("balance").getAsInt());
+        assertEquals("RESOLVING_SPACE", latest.get("phase").getAsString());
     }
 
 }

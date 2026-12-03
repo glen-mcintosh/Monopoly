@@ -78,4 +78,6 @@ The Java suite includes real WebSocket connections on ephemeral ports. The packa
 
 Build output is ignored. Manual testing guides stay local under `docs/testing/`; existing `docs/*-testing.md` files are also ignored. Automated tests and project reference documentation are committed.
 
-The [game initialization protocol](docs/game-initialization.md) describes the first Backend Foundation milestone. It exposes backend game start and snapshots; the [turn state protocol](docs/turn-state.md) adds phases and validated end-turn. Actual dice/movement and live-game UI synchronization remain follow-up work.
+The [game initialization protocol](docs/game-initialization.md) describes the first Backend Foundation milestone. It exposes backend game start and snapshots; the [turn state protocol](docs/turn-state.md) adds phases and validated end-turn. The [dice and movement protocol](docs/dice-and-movement.md) adds authoritative rolls and positions. Landing rules and live-game UI synchronization remain follow-up work.
+
+To test server dice without the browser console, join two players in separate browser profiles, open `/board` as the host, and use **Server dice test → Start server game → Roll test dice** in the preview panel. Dice and the authoritative destination are displayed there; board marker movement remains local preview state.

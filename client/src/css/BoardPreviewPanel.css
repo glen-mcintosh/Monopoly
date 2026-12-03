@@ -47,3 +47,12 @@
 
 .preview-jail-actions { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1e6df; }
 .preview-jail-actions > span { display: block; margin-bottom: 6px; color: #617365; font-size: 11px; }
+
+.preview-server-dice { margin-top: 14px; padding: 12px; border: 1px solid #cbd6cd; border-radius: 10px; }
+.preview-server-dice h3 { margin: 0 0 6px; font-size: 14px; }
+.preview-server-dice > button { width: 100%; margin-top: 10px; }
+.preview-dice-result { margin-top: 10px; padding: 10px; border-radius: 8px; background: #edf3ec; }
+.preview-dice-result p { margin: 4px 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.preview-dice-result .preview-dice-values { display: flex; align-items: center; gap: 7px; font-size: 18px; }
+.preview-dice-values span { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid #a7bba9; border-radius: 6px; background: #fffefa; font-weight: 700; }
+.preview-dice-error { margin: 8px 0 0; color: #9c3028; font-size: 12px; line-height: 1.5; }
