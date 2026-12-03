@@ -7,14 +7,14 @@ const spaceName = index => boardConfig[index]?.name || `Space ${index}`;
 
 const ServerDiceTest = () => {
   const connection = useOptionalWebSocket();
-  const { gameState, currentUserId, isConnected, sendMessage, subscribe, players = [] } = connection || {};
+  const { gameState, currentUserId, isConnected, isGameSynchronized, syncError, resyncGame, sendMessage, subscribe, players = [] } = connection || {};
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
   const request = useRef(null);
   const started = gameState?.status === 'STARTED';
-  const canStart = isConnected && currentUserId && gameState?.status === 'WAITING'
-    && gameState.hostUserId === currentUserId && players.length >= 2;
-  const canRoll = isConnected && currentUserId && started && gameState.activePlayerId === currentUserId
+  const canStart = isConnected && isGameSynchronized !== false && currentUserId && gameState?.status === 'WAITING'
+    && gameState.hostUserId === currentUserId && players.length >= 2 && players.every(player => player.connected !== false);
+  const canRoll = isConnected && isGameSynchronized !== false && currentUserId && started && gameState.activePlayerId === currentUserId
     && gameState.phase === 'AWAITING_ROLL' && gameState.availableActions?.includes('ROLL_DICE');
   const roll = started ? gameState.lastRoll : null;
   const validRoll = roll && [roll.die1, roll.die2].every(die => Number.isInteger(die) && die >= 1 && die <= 6)
@@ -70,9 +70,11 @@ const ServerDiceTest = () => {
   if (!connection) return null;
   const hint = !isConnected ? 'Connect to the lobby server to test dice.'
     : !currentUserId ? 'Join the lobby, then return here to test server dice.'
+    : isGameSynchronized === false ? (syncError || 'Synchronizing server game state…')
     : !gameState ? 'Waiting for server game state.'
     : pending ? 'Waiting for server confirmation…'
     : !started ? players.length < 2 ? 'Join at least two players before starting a server game.'
+      : players.some(player => player.connected === false) ? 'Waiting for all lobby players to reconnect.'
       : canStart ? 'You are the host. Start the server game to test a roll.' : 'Waiting for the host to start the server game.'
     : gameState.phase === 'RESOLVING_SPACE' ? 'Landing rules are pending. Reset the lobby to test a fresh game.'
     : gameState.activePlayerId !== currentUserId ? `Waiting for ${active?.displayName || 'the active player'} to roll.`
@@ -93,6 +95,7 @@ const ServerDiceTest = () => {
         <p className="preview-dice-values"><span>{roll.die1}</span> + <span>{roll.die2}</span> = <strong>{roll.total}</strong></p>
         <p>{spaceName(roll.origin)} → {spaceName(roll.destination)}{roll.passedGo ? ' · Crossed GO' : ''}</p>
       </div>}
+      {syncError && resyncGame && <button type="button" onClick={resyncGame} disabled={!isConnected}>Retry server sync</button>}
       {error && <p role="alert" className="preview-dice-error">{error}</p>}
     </section>
   );

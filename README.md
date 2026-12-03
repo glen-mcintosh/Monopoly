@@ -83,3 +83,5 @@ The [game initialization protocol](docs/game-initialization.md) describes the fi
 To test server dice without the browser console, join two players in separate browser profiles, open `/board` as the host, and use **Server dice test → Start server game → Roll test dice** in the preview panel. Dice and the authoritative destination are displayed there; board marker movement remains local preview state.
 
 [Validated game commands and retries](docs/game-commands.md) documents the required request IDs/revisions for turn actions and the bounded receipt journal. The existing dice-test controls supply this metadata; reload the frontend and restart the updated server together.
+
+[Full snapshots and recovery](docs/game-sync.md) documents syncGame, server-instance/state-version metadata, reset/restart detection, and the shared provider's recovery gates. The dice-test panel retains confirmed results while recovering; the board is still a local preview.

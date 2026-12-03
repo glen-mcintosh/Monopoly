@@ -151,17 +151,113 @@ test('the preview dice control uses cached server state and leaves local board p
   ];
   receive('lobbyStatus', { userId: 'user-12345678' }); receive('lobbyProfiles', profiles);
   const state = { gameId: 'game-1', status: 'STARTED', players: profiles, hostUserId: 'user-12345678',
-    activePlayerId: 'user-12345678', phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], turnNumber: 1, revision: 1, lastRoll: null };
+    activePlayerId: 'user-12345678', phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], turnNumber: 1, revision: 1, lastRoll: null,
+    serverInstanceId: 'server-1', stateVersion: 1, lobbyGeneration: 1, lobbyPlayers: profiles };
   receive('gameState', state);
+  const syncRequest = JSON.parse(sockets[0].send.mock.calls.find(([message]) => JSON.parse(message).type === 'syncGame')[0]);
+  receive('gameSync', { requestId: syncRequest.payload.requestId, userId: 'user-12345678', reason: 'CURRENT', snapshot: state });
   view.rerender(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
   userEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
   expect(sockets[0].send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: 'game-1', turnNumber: 1, requestId: '12345678-0000-0000-0000-000000000000', expectedRevision: 1 } }));
-  receive('gameState', { ...state, phase: 'RESOLVING_SPACE', availableActions: [], revision: 2,
+  receive('gameState', { ...state, phase: 'RESOLVING_SPACE', availableActions: [], revision: 2, stateVersion: 2,
     lastRoll: { gameId: 'game-1', userId: 'user-12345678', turnNumber: 1, die1: 2, die2: 5, total: 7, origin: 0, destination: 7 } });
   expect(screen.getByRole('status', { name: 'Server dice result' })).toHaveTextContent('2 + 5 = 7');
   expect(screen.getByRole('img', { name: 'Alice: GO' })).toBeInTheDocument();
   act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
-  expect(screen.getByRole('button', { name: 'Start server game' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
   act(() => jest.advanceTimersByTime(1000)); act(() => { sockets[1].readyState = 1; sockets[1].onopen(); });
-  expect(screen.getByRole('button', { name: 'Start server game' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
+});
+
+const recoveryState = (patch = {}) => ({
+  status: 'STARTED', gameId: 'game-recovery', serverInstanceId: 'server-a', stateVersion: 1, revision: 1, lobbyGeneration: 1,
+  players: [{ userId: 'user-12345678', displayName: 'Alice', color: '#2196f3', number: 1, position: 0, balance: 1500, isInJail: false, connected: true }],
+  lobbyPlayers: [{ userId: 'user-12345678', displayName: 'Alice', color: '#2196f3', number: 1, connected: true }],
+  hostUserId: 'user-12345678', activePlayerId: 'user-12345678', turnNumber: 1, phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], lastRoll: null, ...patch,
+});
+const RecoveryConsumer = () => {
+  const c = useWebSocket();
+  return <><pre data-testid="snapshot">{JSON.stringify(c.gameState)}</pre><p data-testid="sync-ready">{c.isGameSynchronized ? 'ready' : 'syncing'}</p>
+    <p data-testid="sync-error">{c.syncError}</p><p data-testid="sync-reason">{c.syncReason}</p>
+    <button onClick={c.resyncGame}>Resync</button><button onClick={() => c.sendMessage('rollDice', { test: true })}>Try stale action</button></>;
+};
+const openRecovery = i => act(() => { sockets[i].readyState = 1; sockets[i].onopen(); });
+const receiveRecovery = (i, type, payload) => act(() => sockets[i].onmessage({ data: JSON.stringify({ type, payload }) }));
+const syncRequestFor = i => sockets[i].send.mock.calls.map(([m]) => JSON.parse(m)).filter(m => m.type === 'syncGame').pop();
+const finishSync = (i, state, reason = 'CURRENT') => receiveRecovery(i, 'gameSync', { requestId: syncRequestFor(i).payload.requestId, userId: 'user-12345678', snapshot: state, reason });
+const currentRecoveryState = () => JSON.parse(screen.getByTestId('snapshot').textContent);
+const beginRecovery = () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  const view = render(<WebSocketProvider url="ws://recovery"><RecoveryConsumer /></WebSocketProvider>);
+  openRecovery(0); receiveRecovery(0, 'lobbyStatus', { userId: 'user-12345678' });
+  receiveRecovery(0, 'gameState', recoveryState()); finishSync(0, recoveryState()); return view;
+};
+
+test('stale/duplicate and reordered old-game snapshots cannot regress the cache', () => {
+  beginRecovery(); receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 5, revision: 4 }));
+  receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 3, revision: 2 })); expect(currentRecoveryState().stateVersion).toBe(5);
+  const reset = recoveryState({ stateVersion: 6, status: 'WAITING', gameId: null, revision: 0, players: [], lobbyPlayers: [], lobbyGeneration: 2 });
+  receiveRecovery(0, 'gameState', reset); receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 5, revision: 99 }));
+  expect(currentRecoveryState().gameId).toBeNull(); expect(screen.getByTestId('sync-reason')).toHaveTextContent('GAME_RESET');
+});
+
+test('disconnects retain the accepted game and block actions until membership and resync are confirmed', () => {
+  beginRecovery(); const oldMessage = sockets[0].onmessage;
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  expect(currentRecoveryState().gameId).toBe('game-recovery'); expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  act(() => oldMessage({ data: JSON.stringify({ type: 'gameState', payload: recoveryState({ stateVersion: 999 }) }) }));
+  expect(currentRecoveryState().stateVersion).toBe(1);
+  act(() => jest.advanceTimersByTime(1000)); openRecovery(1);
+  const count = sockets[1].send.mock.calls.length; userEvent.click(screen.getByRole('button', { name: 'Try stale action' }));
+  expect(sockets[1].send).toHaveBeenCalledTimes(count);
+  receiveRecovery(1, 'lobbyStatus', { userId: 'user-12345678' });
+  expect(syncRequestFor(1).payload.knownGameId).toBe('game-recovery'); expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  const next = recoveryState({ stateVersion: 3, revision: 3 }); receiveRecovery(1, 'gameState', next); finishSync(1, next);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready'); expect(currentRecoveryState().revision).toBe(3);
+});
+
+test('new server instances explicitly replace a cached game after reconnect without restoring an old socket', () => {
+  beginRecovery(); const oldMessage = sockets[0].onmessage;
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); jest.advanceTimersByTime(1000); }); openRecovery(1);
+  receiveRecovery(1, 'lobbyStatus', { userId: null });
+  const restart = recoveryState({ status: 'WAITING', gameId: null, revision: 0, players: [], lobbyPlayers: [], serverInstanceId: 'server-b' });
+  receiveRecovery(1, 'gameState', restart);
+  act(() => oldMessage({ data: JSON.stringify({ type: 'gameState', payload: recoveryState({ stateVersion: 100 }) }) }));
+  expect(currentRecoveryState().serverInstanceId).toBe('server-b'); expect(currentRecoveryState().gameId).toBeNull();
+  expect(screen.getByTestId('sync-reason')).toHaveTextContent('SERVER_RESTART');
+});
+
+test('timeouts permit manual resync and mismatched responses cannot unlock actions', () => {
+  beginRecovery(); userEvent.click(screen.getByRole('button', { name: 'Resync' })); const old = syncRequestFor(0);
+  act(() => jest.advanceTimersByTime(10000)); expect(screen.getByTestId('sync-error')).toHaveTextContent('timed out');
+  userEvent.click(screen.getByRole('button', { name: 'Resync' }));
+  receiveRecovery(0, 'gameSync', { requestId: old.payload.requestId, userId: 'user-12345678', reason: 'CURRENT', snapshot: recoveryState({ stateVersion: 2 }) });
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  finishSync(0, recoveryState({ stateVersion: 3 })); expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
+  expect(screen.getByTestId('sync-error')).toBeEmptyDOMElement();
+});
+
+test('a stale-state rejection triggers one correlated resync and a late reply cannot overwrite newer broadcasts', () => {
+  beginRecovery(); receiveRecovery(0, 'lobbyError', { code: 'STALE_STATE', requestType: 'rollDice', requestId: 'roll' });
+  const count = sockets[0].send.mock.calls.length;
+  receiveRecovery(0, 'lobbyError', { code: 'STALE_TURN', requestType: 'rollDice' }); expect(sockets[0].send).toHaveBeenCalledTimes(count);
+  receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 7, revision: 6 }));
+  finishSync(0, recoveryState({ stateVersion: 4, revision: 3 })); expect(currentRecoveryState().stateVersion).toBe(7);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
+});
+
+test('cursor-ahead recovery can correct the request baseline without rolling back later broadcasts', () => {
+  beginRecovery(); receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 100 }));
+  userEvent.click(screen.getByRole('button', { name: 'Resync' })); finishSync(0, recoveryState({ stateVersion: 5 }), 'CURSOR_AHEAD');
+  expect(currentRecoveryState().stateVersion).toBe(5);
+  userEvent.click(screen.getByRole('button', { name: 'Resync' })); receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 6 }));
+  finishSync(0, recoveryState({ stateVersion: 4 }), 'CURSOR_AHEAD'); expect(currentRecoveryState().stateVersion).toBe(6);
+});
+
+test('an empty waiting-lobby reset is visible even without a previous initialized game', () => {
+  render(<WebSocketProvider url="ws://reset"><RecoveryConsumer /></WebSocketProvider>); openRecovery(0);
+  const waiting = recoveryState({ status: 'WAITING', gameId: null, revision: 0, players: [], lobbyPlayers: [] });
+  receiveRecovery(0, 'gameState', waiting); expect(screen.getByTestId('sync-reason')).toBeEmptyDOMElement();
+  receiveRecovery(0, 'gameState', { ...waiting, stateVersion: 2, lobbyGeneration: 2 });
+  expect(screen.getByTestId('sync-reason')).toHaveTextContent('GAME_RESET');
 });
