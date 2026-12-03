@@ -85,3 +85,6 @@ To test server dice without the browser console, join two players in separate br
 [Validated game commands and retries](docs/game-commands.md) documents the required request IDs/revisions for turn actions and the bounded receipt journal. The existing dice-test controls supply this metadata; reload the frontend and restart the updated server together.
 
 [Full snapshots and recovery](docs/game-sync.md) documents syncGame, server-instance/state-version metadata, reset/restart detection, and the shared provider's recovery gates. The dice-test panel retains confirmed results while recovering; the board is still a local preview.
+
+
+Backend Foundation lifecycle coverage runs through the real WebSocket transport for 2–4 clients, including turn/movement wraparound, retries, reconnects, races, and reset. See the [server automation reference](server/README.md#automated-backend-verification) for focused commands and fixture boundaries. [Backend CI](.github/workflows/backend.yml) verifies Java 17/21 and executable JAR packaging; browser/visual checks remain separate work.
