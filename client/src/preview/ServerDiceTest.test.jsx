@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import ServerDiceTest from './ServerDiceTest';
 import { useOptionalWebSocket } from '../WebSocketProvider';
 
+jest.mock('uuid', () => ({ v4: () => 'request-1' }));
 jest.mock('../WebSocketProvider', () => ({ useOptionalWebSocket: jest.fn() }));
 const players = [
   { userId: 'host', displayName: 'Alice', number: 1 },
@@ -52,7 +53,7 @@ test('rolls through the server and displays dice, total, and the authoritative d
   const view = setup(); const button = screen.getByRole('button', { name: 'Roll test dice' });
   fireEvent.click(button); fireEvent.click(button);
   expect(connection.sendMessage).toHaveBeenCalledTimes(1);
-  expect(connection.sendMessage).toHaveBeenCalledWith('rollDice', { userId: 'host', gameId: 'game-1', turnNumber: 1 });
+  expect(connection.sendMessage).toHaveBeenCalledWith('rollDice', { userId: 'host', gameId: 'game-1', turnNumber: 1, requestId: 'request-1', expectedRevision: 1 });
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
   update(view, { gameState: { ...started, phase: 'RESOLVING_SPACE', revision: 2, availableActions: [], lastRoll: result } });
   const output = screen.getByRole('status', { name: 'Server dice result' });
@@ -75,6 +76,7 @@ test('another player cannot roll for the active player', () => {
 
 test('reports the matching server error and permits retry without accepting unrelated errors', () => {
   setup(); fireEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
+  error({ requestType: 'rollDice', requestId: 'another-request', message: 'Other action' });
   error({ requestType: 'updateProfile', message: 'Unrelated' }); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
   error({ requestType: 'rollDice', message: 'Dice are unavailable.' });

@@ -14,6 +14,8 @@ public class DiceCommandTest {
     private final LobbyService lobby = new LobbyService(0, false, game);
     private LobbyServiceTest.Client host, guest;
     private void send(LobbyServiceTest.Client c, String type, Object payload) {
+        if (Set.of("rollDice", "endTurn").contains(type) && payload instanceof Map<?, ?> map)
+            payload = CommandFixtures.fresh(map, lobby.gameState());
         lobby.handle(c, new Gson().toJson(Map.of("type", type, "payload", payload)));
     }
     private LobbyServiceTest.Client join(String id) {

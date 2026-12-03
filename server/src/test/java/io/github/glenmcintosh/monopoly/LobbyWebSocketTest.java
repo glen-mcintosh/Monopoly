@@ -220,7 +220,7 @@ public class LobbyWebSocketTest {
         game.resolveSpace(s.gameId(), s.turnNumber(), s.activePlayerId(), GameSession.SpaceResolution.RESOLVED);
     }
     private String endCommand(String userId, String gameId, long turn) {
-        return new Gson().toJson(Map.of("type", "endTurn", "payload", Map.of("userId", userId, "gameId", gameId, "turnNumber", turn)));
+        return new Gson().toJson(Map.of("type", "endTurn", "payload", CommandFixtures.fresh(Map.of("userId", userId, "gameId", gameId, "turnNumber", turn), lobby.gameState())));
     }
     @Test public void realEndTurnRejectsPrematureActionsThenBroadcastsAndWraps() throws Exception {
         start(false, 1000); Peer host = peer(), guest = peer();
@@ -233,11 +233,11 @@ public class LobbyWebSocketTest {
         host.raw(first); assertEquals("INVALID_TURN_PHASE", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
         guest.raw(endCommand("guest", id, 1)); assertEquals("NOT_YOUR_TURN", guest.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
         host.send("resolveSpace", "host"); assertEquals("UNKNOWN_MESSAGE", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
-        resolveCurrentTurn(); host.raw(first);
+        resolveCurrentTurn(); host.raw(endCommand("host", id, 1));
         Predicate<JsonElement> secondTurn = v -> v.getAsJsonObject().get("turnNumber").getAsLong() == 2;
         JsonObject second = host.await("gameState", secondTurn).getAsJsonObject(); assertEquals(second, guest.await("gameState", secondTurn));
         assertEquals("guest", second.get("activePlayerId").getAsString());
-        host.raw(first); assertEquals("STALE_TURN", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
+        host.raw(endCommand("host", id, 1)); assertEquals("STALE_TURN", host.await("lobbyError", v -> true).getAsJsonObject().get("code").getAsString());
         resolveCurrentTurn(); guest.raw(endCommand("guest", id, 2));
         JsonObject third = host.await("gameState", v -> v.getAsJsonObject().get("turnNumber").getAsLong() == 3).getAsJsonObject();
         assertEquals("host", third.get("activePlayerId").getAsString()); assertEquals("AWAITING_ROLL", third.get("phase").getAsString());
@@ -260,7 +260,7 @@ public class LobbyWebSocketTest {
     }
 
     private String rollCommand(String userId, String gameId, long turn) {
-        return new Gson().toJson(Map.of("type", "rollDice", "payload", Map.of("userId", userId, "gameId", gameId, "turnNumber", turn)));
+        return new Gson().toJson(Map.of("type", "rollDice", "payload", CommandFixtures.fresh(Map.of("userId", userId, "gameId", gameId, "turnNumber", turn), lobby.gameState())));
     }
     @Test public void diceAndMovementBroadcastTogetherAndRefreshRetainsTheAcceptedRoll() throws Exception {
         start(false, 0, new GameSession(() -> new DiceSource.Roll(2, 5)));
@@ -307,6 +307,53 @@ public class LobbyWebSocketTest {
         assertEquals(36, result.get("origin").getAsInt()); assertEquals(8, result.get("destination").getAsInt()); assertTrue(result.get("passedGo").getAsBoolean());
         assertEquals(1500, latest.getAsJsonArray("players").get(0).getAsJsonObject().get("balance").getAsInt());
         assertEquals("RESOLVING_SPACE", latest.get("phase").getAsString());
+    }
+
+    private Map<String, Object> validatedPayload(String user, String request) {
+        GameSession.Snapshot state = lobby.gameState();
+        return Map.of("userId", user, "gameId", state.gameId(), "turnNumber", state.turnNumber(), "expectedRevision", state.revision(), "requestId", request);
+    }
+    private void validated(Peer peer, String type, Map<String, Object> payload) {
+        peer.raw(new Gson().toJson(Map.of("type", type, "payload", payload)));
+    }
+    @Test public void exactRollRetryOverRealSocketsReplaysWithoutMovingAgain() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger draws = new java.util.concurrent.atomic.AtomicInteger();
+        start(false, 0, new GameSession(() -> { draws.incrementAndGet(); return new DiceSource.Roll(2, 3); }));
+        Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        Map<String, Object> command = validatedPayload("host", "same-request"); validated(host, "rollDice", command);
+        JsonObject receipt = host.await("commandResult", v -> true).getAsJsonObject(); assertFalse(receipt.get("replayed").getAsBoolean());
+        host.await("gameState", v -> !v.getAsJsonObject().get("lastRoll").isJsonNull()); host.close();
+        Peer returned = peer(); returned.send("identifyPlayer", "host"); returned.joined("host"); validated(returned, "rollDice", command);
+        JsonObject replay = returned.await("commandResult", v -> true).getAsJsonObject(); assertTrue(replay.get("replayed").getAsBoolean());
+        assertEquals(receipt.get("appliedRevision"), replay.get("appliedRevision")); assertEquals(receipt.get("lastRoll"), replay.get("lastRoll"));
+        JsonObject state = returned.await("gameState", v -> !v.getAsJsonObject().get("lastRoll").isJsonNull()).getAsJsonObject();
+        assertEquals(5, state.getAsJsonArray("players").get(0).getAsJsonObject().get("position").getAsInt()); assertEquals(1, draws.get());
+        Map<String, Object> conflict = new LinkedHashMap<>(command); conflict.put("expectedRevision", lobby.gameState().revision());
+        validated(returned, "rollDice", conflict); JsonObject error = returned.await("lobbyError", v -> true).getAsJsonObject();
+        assertEquals("REQUEST_ID_REUSED", error.get("code").getAsString()); assertEquals("same-request", error.get("requestId").getAsString());
+    }
+    @Test public void staleStateErrorOverSocketsIncludesTheRequestIdAndAFreshSnapshot() throws Exception {
+        start(false, 1000); Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        Map<String, Object> old = validatedPayload("host", "stale-request");
+        guest.profile("updateProfile", "guest", "New name"); guest.joined("guest");
+        validated(host, "rollDice", old); JsonObject error = host.await("lobbyError", v -> true).getAsJsonObject();
+        assertEquals("STALE_STATE", error.get("code").getAsString()); assertEquals("stale-request", error.get("requestId").getAsString());
+        JsonObject current = host.await("gameState", v -> v.getAsJsonObject().get("revision").getAsLong() == lobby.gameState().revision()).getAsJsonObject();
+        assertTrue(current.get("lastRoll").isJsonNull());
+        validated(host, "rollDice", validatedPayload("host", "fresh-request")); host.await("commandResult", v -> !v.getAsJsonObject().get("replayed").getAsBoolean());
+    }
+    @Test public void acceptedEndTurnIsReplayableAfterTheActivePlayerChanges() throws Exception {
+        start(false, 1000); Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        resolveCurrentTurn(); Map<String, Object> command = validatedPayload("host", "end-once"); validated(host, "endTurn", command);
+        JsonObject first = host.await("commandResult", v -> true).getAsJsonObject(); host.await("gameState", v -> v.getAsJsonObject().get("turnNumber").getAsLong() == 2);
+        validated(host, "endTurn", command); JsonObject replay = host.await("commandResult", v -> true).getAsJsonObject();
+        assertTrue(replay.get("replayed").getAsBoolean()); assertEquals(first.get("appliedRevision"), replay.get("appliedRevision"));
+        assertEquals(2, lobby.gameState().turnNumber()); assertEquals("guest", lobby.gameState().activePlayerId());
     }
 
 }

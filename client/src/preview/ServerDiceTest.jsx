@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useOptionalWebSocket } from '../WebSocketProvider';
+import { v4 as uuidv4 } from 'uuid';
 import { boardConfig } from '../board/BoardConfig';
 
 const spaceName = index => boardConfig[index]?.name || `Space ${index}`;
@@ -26,7 +27,7 @@ const ServerDiceTest = () => {
   useEffect(() => {
     if (!subscribe) return undefined;
     return subscribe('lobbyError', failure => {
-      if (!request.current || failure?.requestType !== request.current.type || typeof failure?.message !== 'string') return;
+      if (!request.current || failure?.requestType !== request.current.type || (failure.requestId && failure.requestId !== request.current.requestId) || typeof failure?.message !== 'string') return;
       request.current = null; setPending(null); setError(failure.message);
     });
   }, [subscribe]);
@@ -57,8 +58,9 @@ const ServerDiceTest = () => {
   const send = type => {
     if (request.current || (type === 'startGame' ? !canStart : !canRoll)) return;
     const payload = { userId: currentUserId };
-    if (type === 'rollDice') Object.assign(payload, { gameId: gameState.gameId, turnNumber: gameState.turnNumber });
-    request.current = { type, gameId: gameState?.gameId, turnNumber: gameState?.turnNumber, revision: gameState?.revision };
+    if (type === 'rollDice') Object.assign(payload, { gameId: gameState.gameId, turnNumber: gameState.turnNumber,
+      requestId: uuidv4(), expectedRevision: gameState.revision });
+    request.current = { type, requestId: payload.requestId, gameId: gameState?.gameId, turnNumber: gameState?.turnNumber, revision: gameState?.revision };
     setPending(type); setError('');
     if (!sendMessage(type, payload)) {
       request.current = null; setPending(null); setError('Unable to send the request. Check the server connection.');

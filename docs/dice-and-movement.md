@@ -7,10 +7,10 @@ Backend Foundation #34 adds `rollDice` to the [turn state protocol](turn-state.m
 Use the socket already joined/identified as the active player:
 
 ```json
-{"type":"rollDice","payload":{"userId":"user-12345678","gameId":"game-uuid-from-the-snapshot","turnNumber":1}}
+{"type":"rollDice","payload":{"userId":"user-12345678","gameId":"game-uuid-from-the-snapshot","turnNumber":1,"expectedRevision":1,"requestId":"new-action-uuid"}}
 ```
 
-Only `userId`, `gameId`, and `turnNumber` are accepted in this command's payload. Extra fields, including client-selected dice, totals, positions, balances, or destinations, produce `INVALID_MESSAGE`. `turnNumber` is an exact positive JSON integer in the Java `long` range, as for `endTurn`.
+Exactly `userId`, `gameId`, `turnNumber`, `expectedRevision`, and `requestId` are required and accepted in this command's payload. Extra fields, including client-selected dice, totals, positions, balances, or destinations, produce `INVALID_MESSAGE`. `turnNumber` is an exact positive JSON integer in the Java `long` range, as for `endTurn`.
 
 The server verifies socket membership/identity, game ID, turn number, game participation, active player, connection state, and `AWAITING_ROLL` **before** requesting dice. Rejected requests do not consume dice, change positions, replace the previous result, or increase revision.
 
@@ -72,9 +72,9 @@ Existing internal `resolveSpace` hooks support explicit pending/resolved/extra-r
 
 ## Rejections and retries
 
-Errors use `lobbyError` with `requestType: "rollDice"` and the same turn-validation codes documented in [turn state](turn-state.md). A dice provider failure/null/invalid result returns `DICE_UNAVAILABLE`, preserving the complete snapshot so the player can retry from the same phase.
+Errors use `lobbyError` with `requestType: "rollDice"` and the same turn-validation codes documented in [turn state](turn-state.md). A dice provider failure/null/invalid result returns `DICE_UNAVAILABLE`, preserving the complete snapshot. The rejection is retained under that request ID; a new attempt needs a new ID and current revision, as described in the command reference.
 
-A repeated or simultaneous request after a successful roll returns `INVALID_TURN_PHASE`; the first request consumes one dice pair and the second consumes none. A previous-turn/game request returns `STALE_TURN`/`WRONG_GAME`. This prevents duplicate application in the current milestone. General request-ID deduplication, replaying success acknowledgements, and extra-roll retry discrimination remain #35.
+An exact retry with the same request ID/payload replays its completed receipt without drawing or moving again. A new action requires the current expected revision; old state gives `STALE_STATE`, while changing an accepted ID's payload gives `REQUEST_ID_REUSED`. See [validated commands and retries](game-commands.md) for required metadata, receipt retention, errors, and current-state recovery.
 
 ## Automated verification
 
