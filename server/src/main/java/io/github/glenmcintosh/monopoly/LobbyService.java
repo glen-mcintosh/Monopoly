@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import io.github.glenmcintosh.monopoly.game.GameSession;
+import io.github.glenmcintosh.monopoly.game.CommandJournal;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -16,6 +17,7 @@ public final class LobbyService implements AutoCloseable {
     private static final int CAPACITY = 4;
     public static final List<String> COLORS = List.of("#f44336", "#2196f3", "#4caf50", "#ffeb3b");
     private final GameSession game;
+    private final CommandJournal journal = new CommandJournal();
     private final Gson gson = new GsonBuilder().serializeNulls().create();
     private final LinkedHashMap<String, Seat> seats = new LinkedHashMap<>();
     private final Map<Connection, String> connections = new HashMap<>();
@@ -97,6 +99,7 @@ public final class LobbyService implements AutoCloseable {
     public synchronized void handle(Connection connection, String message) {
         if (!connections.containsKey(connection)) return;
         String type = null;
+        String requestId = null;
         try {
             if (message == null || message.length() > 4096) throw new IllegalArgumentException();
             JsonObject envelope = JsonParser.parseString(message).getAsJsonObject();
@@ -104,6 +107,10 @@ public final class LobbyService implements AutoCloseable {
             JsonElement rawPayload = envelope.get("payload");
             if (rawPayload == null || !rawPayload.isJsonObject()) throw new IllegalArgumentException();
             JsonObject payload = rawPayload.getAsJsonObject();
+            if (Set.of("rollDice", "endTurn").contains(type)) {
+                requestId = optionalString(payload, "requestId");
+                if (requestId != null && !requestId.matches("[A-Za-z0-9_-]{1,64}")) requestId = null;
+            }
             switch (type) {
                 case "joinLobby": join(connection, playerId(payload), false, payload); break;
                 case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
@@ -118,7 +125,7 @@ public final class LobbyService implements AutoCloseable {
                 default: error(connection, "UNKNOWN_MESSAGE", "Unsupported lobby message type.", type);
             }
         } catch (RuntimeException invalid) {
-            error(connection, "INVALID_MESSAGE", "Send a JSON message with a supported type and valid payload.", type);
+            error(connection, "INVALID_MESSAGE", "Send a JSON message with a supported type and valid payload.", type, requestId);
         }
     }
 
@@ -239,6 +246,7 @@ public final class LobbyService implements AutoCloseable {
             error(connection, violation.code(), violation.getMessage(), "startGame");
             return;
         }
+        journal.clear();
         for (Seat seat : seats.values()) {
             seat.generation++;
             if (seat.expiry != null) { seat.expiry.cancel(false); seat.expiry = null; }
@@ -246,40 +254,85 @@ public final class LobbyService implements AutoCloseable {
         broadcast();
     }
 
+    private long positiveInteger(JsonObject payload, String field) {
+        JsonElement value = payload.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException();
+        long result = value.getAsBigDecimal().longValueExact();
+        if (result < 1) throw new IllegalArgumentException();
+        return result;
+    }
+
+    private void reply(Connection connection, CommandJournal.Response response, boolean replayed) {
+        Map<String, Object> payload = new LinkedHashMap<>(response.payload());
+        payload.put("replayed", replayed);
+        send(connection, response.type(), payload);
+    }
+
     private void turnCommand(Connection connection, JsonObject payload, String type) {
-        if (type.equals("rollDice") && !payload.keySet().equals(Set.of("userId", "gameId", "turnNumber")))
+        if (!payload.keySet().equals(Set.of("userId", "gameId", "turnNumber", "requestId", "expectedRevision")))
             throw new IllegalArgumentException();
         String userId = playerId(payload);
         String gameId = string(payload.get("gameId"));
-        JsonElement rawTurn = payload.get("turnNumber");
-        if (rawTurn == null || !rawTurn.isJsonPrimitive() || !rawTurn.getAsJsonPrimitive().isNumber())
+        String requestId = string(payload.get("requestId"));
+        if (gameId.isBlank() || gameId.length() > 64 || !requestId.matches("[A-Za-z0-9_-]{1,64}"))
             throw new IllegalArgumentException();
-        long turnNumber = rawTurn.getAsBigDecimal().longValueExact();
-        if (turnNumber < 1 || gameId.isBlank()) throw new IllegalArgumentException();
+        long turnNumber = positiveInteger(payload, "turnNumber");
+        long expectedRevision = positiveInteger(payload, "expectedRevision");
         String boundId = connections.get(connection);
         if (boundId == null) {
-            error(connection, "NOT_JOINED", "Join the lobby before taking a turn.", type);
+            error(connection, "NOT_JOINED", "Join the lobby before taking a turn.", type, requestId);
             return;
         }
         if (!boundId.equals(userId)) {
-            error(connection, "IDENTITY_MISMATCH", "Use this connection's player identity.", type);
+            error(connection, "IDENTITY_MISMATCH", "Use this connection's player identity.", type, requestId);
             return;
         }
+        GameSession.Snapshot before = gameState();
+        if (before.status() != GameSession.Status.STARTED || !gameId.equals(before.gameId())) {
+            error(connection, before.status() == GameSession.Status.STARTED ? "WRONG_GAME" : "GAME_NOT_STARTED",
+                "Use the current game before taking a turn.", type, requestId);
+            snapshot(connection);
+            return;
+        }
+        CommandJournal.Key key = new CommandJournal.Key(gameId, boundId, requestId);
+        CommandJournal.Fingerprint fingerprint = new CommandJournal.Fingerprint(type, turnNumber, expectedRevision);
+        CommandJournal.Entry previous = journal.find(key);
+        if (previous != null) {
+            if (!previous.fingerprint().equals(fingerprint))
+                error(connection, "REQUEST_ID_REUSED", "Use a new request ID for a different action.", type, requestId);
+            else reply(connection, previous.response(), true);
+            snapshot(connection);
+            return;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("requestId", requestId); result.put("requestType", type);
+        result.put("gameId", gameId); result.put("userId", boundId); result.put("turnNumber", turnNumber);
+        CommandJournal.Response response;
         try {
-            if (type.equals("rollDice")) game.rollDice(gameId, turnNumber, boundId);
-            else game.endTurn(gameId, turnNumber, boundId);
+            if (type.equals("rollDice")) game.rollDice(gameId, turnNumber, boundId, expectedRevision);
+            else game.endTurn(gameId, turnNumber, boundId, expectedRevision);
+            GameSession.Snapshot after = gameState();
+            result.put("status", "ACCEPTED"); result.put("appliedRevision", after.revision());
+            result.put("lastRoll", type.equals("rollDice") ? after.lastRoll() : null);
+            response = new CommandJournal.Response("commandResult", result);
+        } catch (GameSession.RuleViolation violation) {
+            result.put("code", violation.code()); result.put("message", violation.getMessage());
+            result.put("currentRevision", gameState().revision());
+            response = new CommandJournal.Response("lobbyError", result);
         }
-        catch (GameSession.RuleViolation violation) {
-            error(connection, violation.code(), violation.getMessage(), type);
-            return;
-        }
-        broadcast();
+        // Remember the outcome before sending: a lost reply must not permit another application.
+        journal.remember(key, fingerprint, response);
+        reply(connection, response, false);
+        if (response.type().equals("commandResult")) broadcast();
+        else snapshot(connection);
     }
 
     private void clear() {
         for (Seat seat : seats.values()) if (seat.expiry != null) seat.expiry.cancel(false);
         seats.clear();
         game.reset();
+        journal.clear();
         connections.replaceAll((connection, userId) -> null);
         for (Connection connection : List.copyOf(connections.keySet())) status(connection);
         broadcast();
@@ -304,10 +357,14 @@ public final class LobbyService implements AutoCloseable {
         for (Connection connection : List.copyOf(connections.keySet())) snapshot(connection);
     }
     private void error(Connection connection, String code, String message, String requestType) {
+        error(connection, code, message, requestType, null);
+    }
+    private void error(Connection connection, String code, String message, String requestType, String requestId) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("code", code);
         payload.put("message", message);
         payload.put("requestType", requestType);
+        if (requestId != null) payload.put("requestId", requestId);
         send(connection, "lobbyError", payload);
     }
     private void send(Connection connection, String type, Object payload) {
@@ -323,5 +380,6 @@ public final class LobbyService implements AutoCloseable {
         connections.clear();
         seats.clear();
         game.reset();
+        journal.clear();
     }
 }

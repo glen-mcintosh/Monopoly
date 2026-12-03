@@ -25,3 +25,5 @@ Manual testing guides remain local under `../docs/testing/`. Existing `../docs/*
 See the [turn state protocol](../docs/turn-state.md) for turn phases, end-turn validation, internal rule hooks, and disconnect behavior.
 
 The [dice and movement protocol](../docs/dice-and-movement.md) covers secure server-generated dice, authoritative movement results, and deferred landing-rule behavior. `DiceSource` is injectable for deterministic testing; production uses `SecureDiceSource`.
+
+Turn commands require request IDs and expected game revisions. See [validated commands and retries](../docs/game-commands.md) for the schema, acknowledgement/error envelopes, retention/eviction, and current identity trust boundary.

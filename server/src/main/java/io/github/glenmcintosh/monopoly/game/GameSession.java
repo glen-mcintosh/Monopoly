@@ -83,7 +83,23 @@ public final class GameSession {
             .orElseThrow(() -> new RuleViolation("NOT_GAME_PLAYER", "Only a game participant can take a turn."));
         if (!state.activePlayerId().equals(userId)) throw new RuleViolation("NOT_YOUR_TURN", "Wait for your turn.");
         if (!player.connected()) throw new RuleViolation("PLAYER_DISCONNECTED", "Reconnect before continuing your turn.");
-        if (state.phase() != expected) throw new RuleViolation("INVALID_TURN_PHASE", "This action is not available in the current turn phase.");
+        if (expected != null && state.phase() != expected) throw new RuleViolation("INVALID_TURN_PHASE", "This action is not available in the current turn phase.");
+    }
+
+    private void requireRevision(String gameId, long turnNumber, String userId, long expectedRevision) {
+        requireTurn(gameId, turnNumber, userId, null);
+        if (state.revision() != expectedRevision)
+            throw new RuleViolation("STALE_STATE", "Game state changed. Use the latest snapshot before a new action.");
+    }
+
+    public synchronized void rollDice(String gameId, long turnNumber, String userId, long expectedRevision) {
+        requireRevision(gameId, turnNumber, userId, expectedRevision);
+        rollDice(gameId, turnNumber, userId);
+    }
+
+    public synchronized void endTurn(String gameId, long turnNumber, String userId, long expectedRevision) {
+        requireRevision(gameId, turnNumber, userId, expectedRevision);
+        endTurn(gameId, turnNumber, userId);
     }
 
     private void transition(String active, Phase phase, long turn) {

@@ -32,14 +32,16 @@ On the socket already joined/identified as the active player:
   "payload":{
     "userId":"user-12345678",
     "gameId":"game-uuid-from-the-latest-snapshot",
-    "turnNumber":1
+    "turnNumber":1,
+    "expectedRevision":4,
+    "requestId":"new-action-uuid"
   }
 }
 ```
 
-All three fields are required. `turnNumber` must be a positive JSON number with an exact integer value in the Java `long` range; strings, fractions, and overflow are rejected. The server checks the bound socket identity and then validates game ID, turn number, participant identity, active player, connection state, and phase. Only `AWAITING_END_TURN` accepts this command.
+All five fields are required; see [validated commands and retries](game-commands.md) for request-ID constraints and exact revision checks. `turnNumber` must be a positive JSON number with an exact integer value in the Java `long` range; strings, fractions, and overflow are rejected. The server checks the bound socket identity and then validates game ID, turn number, participant identity, active player, connection state, and phase. Only `AWAITING_END_TURN` accepts this command.
 
-A successful end-turn broadcasts the updated `gameState` through the existing ordered lobby snapshot publication. Failure returns `lobbyError` with `requestType: "endTurn"` and leaves state/revision unchanged.
+A successful new end-turn sends a correlated `commandResult` receipt and broadcasts the updated `gameState` through the existing ordered lobby snapshot publication. Failure returns `lobbyError` with `requestType: "endTurn"` and leaves state/revision unchanged.
 
 | Code | Meaning |
 | --- | --- |
@@ -54,7 +56,7 @@ A successful end-turn broadcasts the updated `gameState` through the existing or
 | `PLAYER_DISCONNECTED` | Active identity has no connected sockets (domain guard) |
 | `INVALID_TURN_PHASE` | Action is premature, repeated, or otherwise invalid for the phase |
 
-The game ID and turn number prevent an old end-turn request from affecting another game or a later turn after the order wraps back to the same player. Concurrent requests are serialized: the first succeeds and the second fails as stale. Request-ID deduplication/replaying successful replies and broader protocol hardening remain #35.
+The game ID and turn number prevent an old end-turn request from affecting another game or a later turn after the order wraps back to the same player. Concurrent requests are serialized: an exact retry replays its receipt, while a different action from the same old state is rejected. [Validated commands and retries](game-commands.md) defines request-ID deduplication, exact revisions, retention, and recovery.
 
 ## Internal rule integration
 

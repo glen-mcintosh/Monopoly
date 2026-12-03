@@ -155,7 +155,7 @@ test('the preview dice control uses cached server state and leaves local board p
   receive('gameState', state);
   view.rerender(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
   userEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
-  expect(sockets[0].send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: 'game-1', turnNumber: 1 } }));
+  expect(sockets[0].send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: 'game-1', turnNumber: 1, requestId: '12345678-0000-0000-0000-000000000000', expectedRevision: 1 } }));
   receive('gameState', { ...state, phase: 'RESOLVING_SPACE', availableActions: [], revision: 2,
     lastRoll: { gameId: 'game-1', userId: 'user-12345678', turnNumber: 1, die1: 2, die2: 5, total: 7, origin: 0, destination: 7 } });
   expect(screen.getByRole('status', { name: 'Server dice result' })).toHaveTextContent('2 + 5 = 7');
