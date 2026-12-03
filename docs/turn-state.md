@@ -1,6 +1,6 @@
 # Turn state protocol
 
-Backend Foundation #33 builds on [game initialization](game-initialization.md). This milestone defines turn phases and exposes `endTurn`; ticket #34 supplies actual dice, movement, and the corresponding server-side processors. The React board is still an independent local preview.
+Backend Foundation #33 builds on [game initialization](game-initialization.md). This milestone defines turn phases and exposes `endTurn`; the [dice and movement protocol](dice-and-movement.md) supplies atomic server-generated rolls and movement. Landing-rule processors remain future work. The React board is still an independent local preview.
 
 ## State and phases
 
@@ -18,7 +18,7 @@ Every `gameState` snapshot now includes:
 | `RESOLVING_SPACE` | none | Rule resolver reports pending, resolved, or another roll |
 | `AWAITING_END_TURN` | `END_TURN` | Active player's accepted `endTurn` selects the next player |
 
-`ROLL_DICE` describes the allowed intent; its executable WebSocket command will be implemented in #34. Sending `rollDice` currently returns `UNKNOWN_MESSAGE`. There is deliberately no temporary client command that pretends to roll or resolve a space.
+`ROLL_DICE` is executable through the server-owned `rollDice` command. See [dice and movement](dice-and-movement.md) for its request and result. The synchronous implementation moves atomically into `RESOLVING_SPACE`, without publishing an intermediate movement phase. There is no client command to pretend to resolve a space.
 
 The initial phase is `AWAITING_ROLL`. Ending a turn selects the next identity in the immutable seat-number order, wraps to the first after the last, increments `turnNumber`, and sets `AWAITING_ROLL`. These changes form one atomic domain transition. Position, balance, Jail status, roster, and colors are preserved by the phase engine.
 
@@ -60,13 +60,13 @@ The game ID and turn number prevent an old end-turn request from affecting anoth
 
 `GameSession` remains independent of sockets and JSON. Its synchronized transition hooks require the expected game ID, turn number, active user ID, connection state, and phase:
 
-- `beginRoll(...)`: reserves the roll transition before authoritative movement; this method generates no dice.
+- `beginRoll(...)`: reserves the roll transition before authoritative movement; this low-level hook generates no dice; the current synchronous roll uses `rollDice` instead.
 - `movementCompleted(...)`: called after server movement, never after a client animation acknowledgement.
 - `resolveSpace(..., PENDING)`: preserves `RESOLVING_SPACE` and revision while an actual rule/decision is unresolved.
 - `resolveSpace(..., RESOLVED)`: explicitly allows turn completion only after a server resolver determines all effects are complete.
 - `resolveSpace(..., EXTRA_ROLL)`: returns to `AWAITING_ROLL` for the same player and turn, providing an extension point for future doubles rules.
 
-These are **not WebSocket commands**. Clients cannot declare that movement or landing effects are finished. Production currently has no caller to progress past the initial roll phase until #34 implements the processors. Tests invoke the internal hooks through an injected game fixture to exercise complete turns without adding a production bypass.
+These are **not WebSocket commands**. Clients cannot declare that movement or landing effects are finished. Production uses `rollDice` to apply dice and movement atomically, then waits at `RESOLVING_SPACE` for a landing-rule processor. Tests invoke explicit internal rule hooks through an injected fixture to exercise complete turns without adding a production bypass.
 
 Future purchase/card/Jail rule handlers must keep space resolution pending until their effects and decisions are complete. No tile is automatically treated as resolved. `EXTRA_ROLL` is a generic server-only outcome, not an implementation of doubles or Jail rules.
 

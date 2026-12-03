@@ -109,7 +109,8 @@ public final class LobbyService implements AutoCloseable {
                 case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
                 case "updateProfile": updateProfile(connection, playerId(payload), payload); break;
                 case "startGame": startGame(connection, playerId(payload)); break;
-                case "endTurn": endTurn(connection, payload); break;
+                case "endTurn": turnCommand(connection, payload, "endTurn"); break;
+                case "rollDice": turnCommand(connection, payload, "rollDice"); break;
                 case "clearLobby":
                     if (!developmentTools) error(connection, "DEV_TOOLS_DISABLED", "Lobby reset is disabled on this server.", type);
                     else clear();
@@ -245,7 +246,9 @@ public final class LobbyService implements AutoCloseable {
         broadcast();
     }
 
-    private void endTurn(Connection connection, JsonObject payload) {
+    private void turnCommand(Connection connection, JsonObject payload, String type) {
+        if (type.equals("rollDice") && !payload.keySet().equals(Set.of("userId", "gameId", "turnNumber")))
+            throw new IllegalArgumentException();
         String userId = playerId(payload);
         String gameId = string(payload.get("gameId"));
         JsonElement rawTurn = payload.get("turnNumber");
@@ -255,16 +258,19 @@ public final class LobbyService implements AutoCloseable {
         if (turnNumber < 1 || gameId.isBlank()) throw new IllegalArgumentException();
         String boundId = connections.get(connection);
         if (boundId == null) {
-            error(connection, "NOT_JOINED", "Join the lobby before taking a turn.", "endTurn");
+            error(connection, "NOT_JOINED", "Join the lobby before taking a turn.", type);
             return;
         }
         if (!boundId.equals(userId)) {
-            error(connection, "IDENTITY_MISMATCH", "Use this connection's player identity.", "endTurn");
+            error(connection, "IDENTITY_MISMATCH", "Use this connection's player identity.", type);
             return;
         }
-        try { game.endTurn(gameId, turnNumber, boundId); }
+        try {
+            if (type.equals("rollDice")) game.rollDice(gameId, turnNumber, boundId);
+            else game.endTurn(gameId, turnNumber, boundId);
+        }
         catch (GameSession.RuleViolation violation) {
-            error(connection, violation.code(), violation.getMessage(), "endTurn");
+            error(connection, violation.code(), violation.getMessage(), type);
             return;
         }
         broadcast();
