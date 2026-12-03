@@ -88,7 +88,7 @@ Successful new game initialization, development reset, and service close clear t
 
 Browser-generated user IDs are resumable identity handles. Anyone knowing an ID can still identify as it; socket binding prevents one currently bound identity from acting as another, but does not prove human ownership. Display names are metadata and never identify game commands. Account authentication and secrets are outside this ticket.
 
-The preview dice test now generates a UUID request ID and supplies the latest expected revision for each new roll. It filters mismatched request-ID errors while preserving its existing pending/snapshot confirmation behavior. Full UI acknowledgement tracking, retrying the same payload after uncertainty, and user-facing resync flows belong to frontend #44. Full snapshot reconciliation is backend #36/frontend #45.
+The preview dice test now generates a UUID request ID and supplies the latest expected revision for each new roll. It filters mismatched request-ID errors while preserving its existing pending/snapshot confirmation behavior. Full UI acknowledgement tracking, retrying the same payload after uncertainty, and user-facing resync flows belong to frontend #44. The [snapshot/resync protocol](game-sync.md) defines backend #36 and its shared-provider integration. Complete live-screen recovery UX remains frontend #45.
 
 Landing effects remain unresolved after a roll. These changes do not add skip/resolve commands, game mechanics, or live board marker movement.
 

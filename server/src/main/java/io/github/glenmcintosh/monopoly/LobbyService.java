@@ -19,6 +19,8 @@ public final class LobbyService implements AutoCloseable {
     private final GameSession game;
     private final CommandJournal journal = new CommandJournal();
     private final Gson gson = new GsonBuilder().serializeNulls().create();
+    private final GameSnapshotFeed snapshots = new GameSnapshotFeed(gson);
+    private long lobbyGeneration = 1;
     private final LinkedHashMap<String, Seat> seats = new LinkedHashMap<>();
     private final Map<Connection, String> connections = new HashMap<>();
     private final ScheduledExecutorService scheduler;
@@ -86,6 +88,7 @@ public final class LobbyService implements AutoCloseable {
         if (seat.tabs.isEmpty() && !game.hasStarted()) {
             long generation = ++seat.generation;
             seat.expiry = scheduler.schedule(() -> expire(userId, seat, generation), graceMillis, TimeUnit.MILLISECONDS);
+            broadcast();
         }
     }
 
@@ -107,7 +110,7 @@ public final class LobbyService implements AutoCloseable {
             JsonElement rawPayload = envelope.get("payload");
             if (rawPayload == null || !rawPayload.isJsonObject()) throw new IllegalArgumentException();
             JsonObject payload = rawPayload.getAsJsonObject();
-            if (Set.of("rollDice", "endTurn").contains(type)) {
+            if (Set.of("rollDice", "endTurn", "syncGame").contains(type)) {
                 requestId = optionalString(payload, "requestId");
                 if (requestId != null && !requestId.matches("[A-Za-z0-9_-]{1,64}")) requestId = null;
             }
@@ -118,6 +121,7 @@ public final class LobbyService implements AutoCloseable {
                 case "startGame": startGame(connection, playerId(payload)); break;
                 case "endTurn": turnCommand(connection, payload, "endTurn"); break;
                 case "rollDice": turnCommand(connection, payload, "rollDice"); break;
+                case "syncGame": syncGame(connection, payload); break;
                 case "clearLobby":
                     if (!developmentTools) error(connection, "DEV_TOOLS_DISABLED", "Lobby reset is disabled on this server.", type);
                     else clear();
@@ -328,7 +332,62 @@ public final class LobbyService implements AutoCloseable {
         else snapshot(connection);
     }
 
+    private JsonObject fullSnapshot() {
+        List<Map<String, Object>> lobby = new ArrayList<>();
+        seats.forEach((id, seat) -> {
+            Map<String, Object> player = new LinkedHashMap<>(profile(id, seat));
+            player.put("connected", !seat.tabs.isEmpty());
+            lobby.add(player);
+        });
+        return snapshots.snapshot(gameState(), lobby, lobbyGeneration);
+    }
+
+    private String cursorString(JsonObject payload, String field) {
+        JsonElement value = payload.get(field);
+        if (value == null || value.isJsonNull()) return null;
+        String result = string(value);
+        if (result.isBlank() || result.length() > 64) throw new IllegalArgumentException();
+        return result;
+    }
+    private long cursorNumber(JsonObject payload, String field) {
+        if (!payload.has(field)) return 0;
+        JsonElement value = payload.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException();
+        long result = value.getAsBigDecimal().longValueExact();
+        if (result < 0) throw new IllegalArgumentException();
+        return result;
+    }
+
+    private void syncGame(Connection connection, JsonObject payload) {
+        Set<String> fields = Set.of("userId", "requestId", "knownServerInstanceId", "knownGameId", "knownStateVersion", "knownRevision");
+        if (!fields.containsAll(payload.keySet())) throw new IllegalArgumentException();
+        String userId = playerId(payload), requestId = string(payload.get("requestId"));
+        if (!requestId.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException();
+        String knownServer = cursorString(payload, "knownServerInstanceId"), knownGame = cursorString(payload, "knownGameId");
+        long knownVersion = cursorNumber(payload, "knownStateVersion"), knownRevision = cursorNumber(payload, "knownRevision");
+        String boundId = connections.get(connection);
+        if (boundId == null || !boundId.equals(userId)) {
+            error(connection, boundId == null ? "NOT_JOINED" : "IDENTITY_MISMATCH",
+                "Identify this connection as your lobby player before synchronizing.", "syncGame", requestId);
+            return;
+        }
+        JsonObject snapshot = fullSnapshot();
+        String currentGame = gameState().gameId();
+        String reason = "CURRENT";
+        if (knownServer != null && !knownServer.equals(snapshot.get("serverInstanceId").getAsString())) reason = "SERVER_RESTART";
+        else if (knownGame != null && currentGame == null) reason = "GAME_RESET";
+        else if (!Objects.equals(knownGame, currentGame) && (knownServer != null || knownGame != null)) reason = "GAME_CHANGED";
+        else if (knownServer != null && (knownVersion > snapshot.get("stateVersion").getAsLong()
+                || knownRevision > gameState().revision())) reason = "CURSOR_AHEAD";
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("requestId", requestId); response.put("userId", boundId);
+        response.put("reason", reason); response.put("snapshot", snapshot);
+        send(connection, "gameSync", response);
+    }
+
     private void clear() {
+        lobbyGeneration = Math.addExact(lobbyGeneration, 1);
         for (Seat seat : seats.values()) if (seat.expiry != null) seat.expiry.cancel(false);
         seats.clear();
         game.reset();
@@ -351,7 +410,7 @@ public final class LobbyService implements AutoCloseable {
         // Publish names and colors before the ID roster to avoid a raw-ID flash.
         send(connection, "lobbyProfiles", profiles());
         send(connection, "lobbyUpdate", players());
-        send(connection, "gameState", gameState());
+        send(connection, "gameState", fullSnapshot());
     }
     private void broadcast() {
         for (Connection connection : List.copyOf(connections.keySet())) snapshot(connection);

@@ -55,7 +55,7 @@ After game start (example with shortened IDs):
 - Each player starts at board position `0` (GO), outside Jail, with an integer balance of `1500`. Transactions and salary are not implemented.
 - Generated `userId` remains the identity key. Duplicate display names remain separate players, and the lobby-assigned color and seat are retained.
 - `activePlayerId` initially identifies the first player in seat order. The [turn state protocol](turn-state.md) defines phases and validated end-turn. Server rolling follows the [dice and movement protocol](dice-and-movement.md).
-- `revision` starts at `1` and increases for actual turn-phase, connection-state, and display-name changes. Renaming preserves roster membership and gameplay fields. Waiting snapshots use revision `0`; revisions are scoped to `gameId`, not server lifetime. Client resynchronization/stale-event handling is ticket #36.
+- `revision` starts at `1` and increases for actual turn-phase, connection-state, and display-name changes. Renaming preserves roster membership and gameplay fields. Waiting snapshots use revision `0`; revisions are scoped to `gameId`, not server lifetime. The [snapshot/resync protocol](game-sync.md) adds server-instance and ordered state versions plus provider stale-event handling.
 
 Snapshots are immutable in the domain layer. Lobby commands and publications are serialized by the existing lobby service lock, so concurrent start requests produce one game and one rejection.
 

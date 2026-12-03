@@ -27,3 +27,5 @@ See the [turn state protocol](../docs/turn-state.md) for turn phases, end-turn v
 The [dice and movement protocol](../docs/dice-and-movement.md) covers secure server-generated dice, authoritative movement results, and deferred landing-rule behavior. `DiceSource` is injectable for deterministic testing; production uses `SecureDiceSource`.
 
 Turn commands require request IDs and expected game revisions. See [validated commands and retries](../docs/game-commands.md) for the schema, acknowledgement/error envelopes, retention/eviction, and current identity trust boundary.
+
+The [snapshot/resync protocol](../docs/game-sync.md) supplies atomic full game/lobby snapshots, server-instance/state versions, and correlated read-only syncGame responses. Waiting-lobby readiness is published immediately on disconnect; game membership remains reserved after start.

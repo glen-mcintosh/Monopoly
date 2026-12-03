@@ -356,4 +356,52 @@ public class LobbyWebSocketTest {
         assertEquals(2, lobby.gameState().turnNumber()); assertEquals("guest", lobby.gameState().activePlayerId());
     }
 
+    private JsonObject resync(Peer peer, String user, String request, JsonObject previous) throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>(); payload.put("userId", user); payload.put("requestId", request);
+        if (previous != null) {
+            payload.put("knownServerInstanceId", previous.get("serverInstanceId").getAsString());
+            payload.put("knownGameId", previous.get("gameId").isJsonNull() ? null : previous.get("gameId").getAsString());
+            payload.put("knownStateVersion", previous.get("stateVersion").getAsLong()); payload.put("knownRevision", previous.get("revision").getAsLong());
+        }
+        validated(peer, "syncGame", payload);
+        return peer.await("gameSync", value -> value.getAsJsonObject().get("requestId").getAsString().equals(request)).getAsJsonObject();
+    }
+    @Test public void fullResyncConvergesMultipleClientsAfterTheyMissBroadcasts() throws Exception {
+        start(false, 1000, new GameSession(() -> new DiceSource.Roll(2, 5)));
+        Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); JsonObject initial = host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED")).getAsJsonObject();
+        validated(host, "rollDice", validatedPayload("host", "roll-for-resync")); host.await("commandResult", v -> true);
+        guest.profile("updateProfile", "guest", "Bob"); guest.joined("guest");
+        JsonObject a = resync(host, "host", "sync-host", initial).getAsJsonObject("snapshot");
+        JsonObject b = resync(guest, "guest", "sync-guest", initial).getAsJsonObject("snapshot");
+        assertEquals(a, b); assertEquals(7, a.getAsJsonArray("players").get(0).getAsJsonObject().get("position").getAsInt());
+        assertEquals("Bob", a.getAsJsonArray("players").get(1).getAsJsonObject().get("displayName").getAsString());
+        assertEquals("RESOLVING_SPACE", a.get("phase").getAsString()); assertEquals(7, a.getAsJsonObject("lastRoll").get("total").getAsInt());
+        assertTrue(a.get("stateVersion").getAsLong() > initial.get("stateVersion").getAsLong());
+    }
+    @Test public void refreshedClientResynchronizesTheSameGameAndUnresolvedTurn() throws Exception {
+        start(false, 0, new GameSession(() -> new DiceSource.Roll(4, 5)));
+        Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
+        validated(host, "rollDice", validatedPayload("host", "roll-before-refresh")); host.await("commandResult", v -> true);
+        JsonObject before = resync(host, "host", "before-refresh", null).getAsJsonObject("snapshot"); host.close();
+        Peer refreshed = peer(); refreshed.send("identifyPlayer", "host"); refreshed.joined("host");
+        JsonObject response = resync(refreshed, "host", "after-refresh", before), after = response.getAsJsonObject("snapshot");
+        assertEquals("CURRENT", response.get("reason").getAsString()); assertEquals(before.get("gameId"), after.get("gameId"));
+        assertEquals(before.get("players"), after.get("players")); assertEquals(before.get("lastRoll"), after.get("lastRoll"));
+        assertEquals(before.get("phase"), after.get("phase")); assertEquals(before.get("activePlayerId"), after.get("activePlayerId"));
+        assertTrue(after.get("stateVersion").getAsLong() > before.get("stateVersion").getAsLong());
+    }
+    @Test public void resetIsVersionedAndExplicitWhenAPlayerRejoinsAndResyncs() throws Exception {
+        start(true, 1000); Peer host = peer(), guest = peer();
+        host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
+        host.send("startGame", "host"); JsonObject before = host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED")).getAsJsonObject();
+        host.send("clearLobby", "host"); host.roster(0); host.send("joinLobby", "host"); host.joined("host");
+        JsonObject response = resync(host, "host", "after-reset", before), reset = response.getAsJsonObject("snapshot");
+        assertEquals("GAME_RESET", response.get("reason").getAsString()); assertEquals(before.get("serverInstanceId"), reset.get("serverInstanceId"));
+        assertTrue(reset.get("gameId").isJsonNull()); assertEquals(0, reset.get("revision").getAsLong());
+        assertTrue(reset.get("stateVersion").getAsLong() > before.get("stateVersion").getAsLong());
+        assertTrue(reset.get("lobbyGeneration").getAsLong() > before.get("lobbyGeneration").getAsLong());
+    }
+
 }
