@@ -1,6 +1,6 @@
 # Monopoly
 
-A React board/UI prototype with a Java WebSocket lobby. Players can join with a generated browser-persisted identity, choose a display name, and receive an assigned color. Board movement and Jail placement are local preview controls; game rules are not implemented yet.
+A React board/UI prototype with a Java WebSocket lobby. Players can join with a generated browser-persisted identity, choose a display name, and receive an assigned color. The backend also supports initializing a game through its WebSocket API; the UI remains a preview. Board movement and Jail placement are local preview controls; game rules are not implemented yet.
 
 ## Project structure
 
@@ -23,6 +23,7 @@ server/
     Server.java        Executable entry point and Jetty setup
     LobbyService.java  Authoritative lobby state and message handling
     LobbyWebSocket.java  WebSocket transport adapter
+    game/             Transport-independent game state and initialization
   src/test/java/io/github/glenmcintosh/monopoly/
                       Service tests and real WebSocket integration tests
 ```
@@ -76,3 +77,5 @@ mvn -f server/pom.xml clean verify
 The Java suite includes real WebSocket connections on ephemeral ports. The packaged JAR's manifest points to `io.github.glenmcintosh.monopoly.Server`.
 
 Build output is ignored. Manual testing guides stay local under `docs/testing/`; existing `docs/*-testing.md` files are also ignored. Automated tests and project reference documentation are committed.
+
+The [game initialization protocol](docs/game-initialization.md) describes the first Backend Foundation milestone. It exposes backend game start and snapshots; turn commands and live-game UI synchronization remain follow-up work.

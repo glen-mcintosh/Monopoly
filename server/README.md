@@ -11,7 +11,10 @@ The Maven group and Java package are `io.github.glenmcintosh.monopoly`. Producti
 
 - `Server` configures Jetty and is the executable JAR entry point.
 - `LobbyWebSocket` adapts WebSocket connections to the lobby service.
-- `LobbyService` owns membership, profiles, assigned colors, and seat expiry.
+- `LobbyService` owns membership, profiles, assigned colors, seat expiry, and game-start orchestration.
+- `game/GameSession` owns immutable game initialization state independently of transport.
+
+See [game initialization protocol](../docs/game-initialization.md) for `startGame`, snapshots, host rules, roster locking, and current limitations.
 
 The server accepts WebSocket connections at `/`, defaults to port `8080`, and supports up to four players. `LOBBY_PORT`, `LOBBY_RECONNECT_GRACE_MS` (default `15000`), and `LOBBY_DEV_TOOLS` (default `false`) configure its existing behavior.
 
