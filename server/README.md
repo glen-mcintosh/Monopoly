@@ -29,3 +29,26 @@ The [dice and movement protocol](../docs/dice-and-movement.md) covers secure ser
 Turn commands require request IDs and expected game revisions. See [validated commands and retries](../docs/game-commands.md) for the schema, acknowledgement/error envelopes, retention/eviction, and current identity trust boundary.
 
 The [snapshot/resync protocol](../docs/game-sync.md) supplies atomic full game/lobby snapshots, server-instance/state versions, and correlated read-only syncGame responses. Waiting-lobby readiness is published immediately on disconnect; game membership remains reserved after start.
+
+
+## Automated backend verification
+
+From the repository root, run the complete suite and package the executable JAR:
+
+```sh
+mvn --batch-mode --no-transfer-progress -f server/pom.xml clean verify
+```
+
+To run just the integrated foundation lifecycle scenarios:
+
+```sh
+mvn -f server/pom.xml test -Dtest=GameLifecycleTest,GameLifecycleRaceTest
+```
+
+`GameTestServer` is a reusable test-only fixture with isolated generated identities, scripted dice, ephemeral Jetty ports, real JDK WebSocket clients, selective message matching, and deterministic teardown. Fixture requests use the same identity/game/turn/revision/request-ID contract as real clients. Setup messages cannot accidentally satisfy a later snapshot wait; snapshot selection honors stream versions. Tests wait for wire acknowledgements and state predicates, not sleeps, fixed ports, or dice-frequency assertions.
+
+`GameLifecycleTest` runs with 2, 3, and 4 players and covers complete turn cycles, GO crossing, fixed-roster wraparound, matching full snapshots, active refresh and receipt replay, an offline next player, invalid actions, roster locking, reset, and a fresh game afterward. `GameLifecycleRaceTest` exercises competing host starts, identical and conflicting shared-tab rolls, end-turn replay after later turns, and recovery of an unobserved success reply.
+
+Landing resolution and extra-roll grants in these scenarios are explicit **test-only in-process hooks**, not production client messages or an implementation of pending property/card/Jail rules. Each accepted roll still passes through the real server command validator, dice source, movement, receipts, snapshots, and socket transport. The earlier focused domain/service/protocol tests remain in place.
+
+[Backend checks](../.github/workflows/backend.yml) runs `clean verify` on Java 17 and 21 for relevant pull requests, pushes to master, and manual dispatch after the workflow is on the default branch. It also runs for client board-configuration changes because the backend suite checks that index contract. Action revisions are pinned; the job has read-only repository permissions. Browser and visual automation remain #15/frontend #46.
