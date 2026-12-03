@@ -1,6 +1,6 @@
 # Game initialization protocol
 
-Backend Foundation sprint #31, implementation ticket #32. This is an in-memory initialization API; turn actions, dice, landing effects, and a live-game UI are later tickets.
+Backend Foundation sprint #31, implementation ticket #32. This is an in-memory initialization API; the [turn state protocol](turn-state.md) adds validated turn phases and end-turn. Actual dice, landing effects, and a live-game UI remain later tickets.
 
 ## Starting a game
 
@@ -16,12 +16,12 @@ The client cannot supply a starting balance, positions, roster, turn order, game
 
 ## Snapshots
 
-The server publishes `gameState` after the existing lobby profile and roster messages, including on connection, join/identify, accepted profile updates, successful game start, lobby expiry, and development reset. Observing a snapshot does not join its recipient to the game. An ordinary disconnect does not change the initialized game state or emit a new revision.
+The server publishes `gameState` after the existing lobby profile and roster messages, including on connection, join/identify, accepted profile updates, successful game start, lobby expiry, and development reset. Observing a snapshot does not join its recipient to the game. After game start, the last socket disconnecting for an identity updates its connected flag and publishes a new revision; the game roster is retained.
 
 Before game start:
 
 ```json
-{"type":"gameState","payload":{"gameId":null,"status":"WAITING","hostUserId":"user-12345678","players":[],"turnOrder":[],"activePlayerId":null,"revision":0}}
+{"type":"gameState","payload":{"gameId":null,"status":"WAITING","hostUserId":"user-12345678","players":[],"turnOrder":[],"activePlayerId":null,"revision":0,"phase":null,"turnNumber":0,"availableActions":[]}}
 ```
 
 `hostUserId` is `null` when the lobby has no seats. The existing `lobbyStatus` also includes `hostUserId` at the time that status is sent; use the current `gameState` for host changes after roster updates.
@@ -36,12 +36,15 @@ After game start (example with shortened IDs):
     "status":"STARTED",
     "hostUserId":"host",
     "players":[
-      {"userId":"host","displayName":"Alice","color":"#2196f3","number":1,"position":0,"isInJail":false,"balance":1500},
-      {"userId":"guest","displayName":"Bob","color":"#f44336","number":2,"position":0,"isInJail":false,"balance":1500}
+      {"userId":"host","displayName":"Alice","color":"#2196f3","number":1,"position":0,"isInJail":false,"balance":1500,"connected":true},
+      {"userId":"guest","displayName":"Bob","color":"#f44336","number":2,"position":0,"isInJail":false,"balance":1500,"connected":true}
     ],
     "turnOrder":["host","guest"],
     "activePlayerId":"host",
-    "revision":1
+    "revision":1,
+    "phase":"AWAITING_ROLL",
+    "turnNumber":1,
+    "availableActions":["ROLL_DICE"]
   }
 }
 ```
@@ -50,8 +53,8 @@ After game start (example with shortened IDs):
 - `players` and `turnOrder` are fixed by ascending seat number. Seat numbers can have gaps after pre-game departures; join-order host selection is independent of seat-number turn order.
 - Each player starts at board position `0` (GO), outside Jail, with an integer balance of `1500`. Transactions and salary are not implemented.
 - Generated `userId` remains the identity key. Duplicate display names remain separate players, and the lobby-assigned color and seat are retained.
-- `activePlayerId` initially identifies the first player in seat order. There are no legal roll/end-turn commands yet; ticket #33 adds turn phases.
-- `revision` starts at `1` and increases for accepted changes to a game player's display name. Renaming preserves roster membership and gameplay fields. Waiting snapshots use revision `0`; revisions are scoped to `gameId`, not server lifetime. Client resynchronization/stale-event handling is ticket #36.
+- `activePlayerId` initially identifies the first player in seat order. The [turn state protocol](turn-state.md) defines phases and validated end-turn. Actual rolling is ticket #34.
+- `revision` starts at `1` and increases for actual turn-phase, connection-state, and display-name changes. Renaming preserves roster membership and gameplay fields. Waiting snapshots use revision `0`; revisions are scoped to `gameId`, not server lifetime. Client resynchronization/stale-event handling is ticket #36.
 
 Snapshots are immutable in the domain layer. Lobby commands and publications are serialized by the existing lobby service lock, so concurrent start requests produce one game and one rejection.
 

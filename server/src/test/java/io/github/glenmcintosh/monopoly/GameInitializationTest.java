@@ -64,7 +64,14 @@ public class GameInitializationTest {
         GameSession.Snapshot before = lobby.gameState(); lobby.disconnect(host); lobby.disconnect(guest);
         LobbyServiceTest.Client returned = client(); send(returned, "identifyPlayer", "host");
         assertEquals("host", returned.last("lobbyStatus").get("userId").getAsString());
-        assertEquals(before, lobby.gameState()); assertEquals(List.of("host", "guest"), lobby.players());
+        assertEquals(before.gameId(), lobby.gameState().gameId());
+        assertEquals(before.turnOrder(), lobby.gameState().turnOrder());
+        assertEquals(before.phase(), lobby.gameState().phase());
+        assertEquals(before.turnNumber(), lobby.gameState().turnNumber());
+        assertTrue(lobby.gameState().players().get(0).connected());
+        assertFalse(lobby.gameState().players().get(1).connected());
+        assertEquals(before.revision() + 3, lobby.gameState().revision());
+        assertEquals(List.of("host", "guest"), lobby.players());
     }
     @Test public void confirmedRenameKeepsGameAndLobbyMetadataConsistent() {
         lobby = new LobbyService(1000, false);
