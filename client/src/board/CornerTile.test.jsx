@@ -6,13 +6,13 @@ import CornerTile from './CornerTile';
 import GameBoard from './GameBoard';
 import { boardConfig } from './BoardConfig';
 import { GameProvider } from '../context/GameContext';
-import TestBoardPannel from '../panels/TestBoardPannel';
+import BoardPreviewPanel from '../preview/BoardPreviewPanel';
 
 const corner = boardConfig.find(tile => tile.showJailBox);
 const jail = () => screen.getByRole('button', { name: 'View Jail details' });
 const visiting = () => screen.getByRole('button', { name: 'View Just Visiting details' });
 const players = Array.from({ length: 4 }, (_, index) => ({ id: index + 1, color: '#123456', isInJail: index < 2 }));
-const setupPreview = () => render(<GameProvider><TestBoardPannel /><GameBoard /></GameProvider>);
+const setupPreview = () => render(<GameProvider><BoardPreviewPanel /><GameBoard /></GameProvider>);
 const place = (id, area) => userEvent.click(screen.getByRole('button', { name: `Place Player ${id} in ${area}` }));
 const move = (id, spaces) => {
   fireEvent.change(screen.getByRole('spinbutton', { name: `Player ${id} spaces to move` }), { target: { value: String(spaces) } });

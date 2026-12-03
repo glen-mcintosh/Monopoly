@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { boardConfig } from '../board/BoardConfig';
 import PlayerToken, { playerName } from '../board/PlayerToken';
-import '../css/TestBoardPannel.css';
+import '../css/BoardPreviewPanel.css';
 
 const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview }) => {
   const name = playerName(player);
@@ -51,7 +51,7 @@ const PlayerControls = ({ player, movePlayer, resetPlayer, setPlayerJailPreview 
   );
 };
 
-const TestBoardPannel = () => {
+const BoardPreviewPanel = () => {
   const { playerPositions, movePlayer, resetPlayer, setPlayerJailPreview } = useGame();
 
   return (
@@ -69,4 +69,4 @@ const TestBoardPannel = () => {
   );
 };
 
-export default TestBoardPannel;
+export default BoardPreviewPanel;

@@ -1,4 +1,4 @@
-package com.example;
+package io.github.glenmcintosh.monopoly;
 
 import org.eclipse.jetty.server.NetworkConnector;
 import org.eclipse.jetty.servlet.ServletContextHandler;
@@ -11,7 +11,7 @@ public class Server {
         context.setContextPath("/");
         server.setHandler(context);
         JettyWebSocketServletContainerInitializer.configure(context, (servletContext, container) ->
-            container.addMapping("/", (request, response) -> new EchoWebSocket(lobby))
+            container.addMapping("/", (request, response) -> new LobbyWebSocket(lobby))
         );
         return server;
     }

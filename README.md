@@ -1,0 +1,78 @@
+# Monopoly
+
+A React board/UI prototype with a Java WebSocket lobby. Players can join with a generated browser-persisted identity, choose a display name, and receive an assigned color. Board movement and Jail placement are local preview controls; game rules are not implemented yet.
+
+## Project structure
+
+```text
+client/
+  public/             Static files and original board reference artwork
+  src/
+    board/            Board spaces, decks, player markers, and legend
+    context/          Local board preview state
+    css/              Existing shared and component styles
+    display/          Shared detail cards, modal, and preview interaction hook
+    lobby/            Lobby screen and profile form
+    players/          Shared player icon and color palette
+    preview/          Board preview controls and lobby developer tools
+    App.js            Routes: / for the lobby, /board for the board preview
+    Game.jsx          Board preview composition
+    WebSocketProvider.js  Connection, reconnects, and server profile snapshots
+server/
+  src/main/java/io/github/glenmcintosh/monopoly/
+    Server.java        Executable entry point and Jetty setup
+    LobbyService.java  Authoritative lobby state and message handling
+    LobbyWebSocket.java  WebSocket transport adapter
+  src/test/java/io/github/glenmcintosh/monopoly/
+                      Service tests and real WebSocket integration tests
+```
+
+Client tests live beside the components they cover. Java follows the standard Maven `src/main/java` and `src/test/java` layout, using the project package `io.github.glenmcintosh.monopoly`.
+
+## Run locally
+
+Prerequisites: Node.js/npm, Java 17 or newer, and Maven.
+
+Start the server in one terminal:
+
+```sh
+cd server
+mvn package
+java -jar target/server-1.0-SNAPSHOT.jar
+```
+
+Start the client in another terminal:
+
+```sh
+cd client
+npm ci
+npm start
+```
+
+Open `http://localhost:3000/` for the lobby or `http://localhost:3000/board` for the board preview. The board can display sample players when there is no lobby profile, but the application currently still opens a WebSocket connection on both routes. Preview movement is local to each browser.
+
+The client defaults to `ws://localhost:8080`. To change it, copy `client/.env.example` to `client/.env.local`, set `REACT_APP_WS_URL`, and restart the client.
+
+Server environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LOBBY_PORT` | `8080` | WebSocket listener port |
+| `LOBBY_RECONNECT_GRACE_MS` | `15000` | Seat reservation after the last connection for an identity closes |
+| `LOBBY_DEV_TOOLS` | `false` | Allow the shared lobby reset operation |
+
+Lobby reset controls appear only in a development client when the server enables them. Board preview controls retain their existing behavior in development and production builds.
+
+## Validation
+
+From the repository root:
+
+```sh
+CI=true npm test --prefix client -- --watchAll=false --runInBand
+npm run build --prefix client
+mvn -f server/pom.xml clean verify
+```
+
+The Java suite includes real WebSocket connections on ephemeral ports. The packaged JAR's manifest points to `io.github.glenmcintosh.monopoly.Server`.
+
+Build output is ignored. Manual testing guides stay local under `docs/testing/`; existing `docs/*-testing.md` files are also ignored. Automated tests and project reference documentation are committed.

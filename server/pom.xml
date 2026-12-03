@@ -3,10 +3,8 @@
     xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Your chosen groupId, keep this if fine -->
-    <groupId>com.example</groupId>
+    <groupId>io.github.glenmcintosh.monopoly</groupId>
 
-    <!-- Change this to your project name -->
     <artifactId>server</artifactId>
 
     <version>1.0-SNAPSHOT</version>
@@ -78,7 +76,7 @@
                             <transformers>
                                 <transformer
                                     implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>com.example.Server</mainClass>
+                                    <mainClass>io.github.glenmcintosh.monopoly.Server</mainClass>
                                 </transformer>
                             </transformers>
                         </configuration>

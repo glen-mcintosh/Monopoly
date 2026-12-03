@@ -1,15 +1,15 @@
-package com.example;
+package io.github.glenmcintosh.monopoly;
 
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.annotations.*;
 import java.io.IOException;
 
 @WebSocket
-public class EchoWebSocket implements LobbyService.Connection {
+public class LobbyWebSocket implements LobbyService.Connection {
     private final LobbyService lobby;
     private Session session;
 
-    public EchoWebSocket(LobbyService lobby) { this.lobby = lobby; }
+    public LobbyWebSocket(LobbyService lobby) { this.lobby = lobby; }
 
     @OnWebSocketConnect public void onConnect(Session session) {
         this.session = session;
