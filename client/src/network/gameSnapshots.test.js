@@ -29,3 +29,16 @@ test('a higher stream version cannot regress the same game revision without expl
   expect(reconcileGameSnapshot(state, olderGame, 'server')).toBe(state);
   expect(reconcileGameSnapshot(state, olderGame, 'server', true)).toBe(olderGame);
 });
+
+const player = { userId: 'user-12345678', displayName: 'Alex', color: '#2196f3', position: 0 };
+test.each([undefined, null, -1, 40, 1.5, '0', NaN, Infinity])('rejects position %p without replacing the last good snapshot', position => {
+  const previous = { ...state, players: [player] };
+  const malformed = { ...previous, stateVersion: 6, revision: 4, players: [{ ...player, position }] };
+  expect(isGameSnapshot(malformed)).toBe(false);
+  expect(reconcileGameSnapshot(previous, malformed, 'server')).toBe(previous);
+  expect(reconcileGameSnapshot(previous, malformed, 'server', true)).toBe(previous);
+  expect(reconcileGameSnapshot(null, malformed, 'server')).toBeNull();
+});
+test.each([0, 39])('accepts valid boundary position %p', position => {
+  expect(isGameSnapshot({ ...state, players: [{ ...player, position }] })).toBe(true);
+});

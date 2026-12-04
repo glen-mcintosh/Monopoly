@@ -1,3 +1,5 @@
+import { isBoardPosition } from '../board/positions';
+
 const validProfile = player => player && typeof player.userId === 'string'
   && typeof player.displayName === 'string' && typeof player.color === 'string';
 
@@ -8,7 +10,7 @@ export const isGameSnapshot = snapshot => !!snapshot
   && Number.isSafeInteger(snapshot.stateVersion) && snapshot.stateVersion > 0
   && Number.isSafeInteger(snapshot.revision) && snapshot.revision >= 0
   && Number.isSafeInteger(snapshot.lobbyGeneration) && snapshot.lobbyGeneration > 0
-  && Array.isArray(snapshot.players) && snapshot.players.every(validProfile)
+  && Array.isArray(snapshot.players) && snapshot.players.every(player => validProfile(player) && isBoardPosition(player.position))
   && Array.isArray(snapshot.lobbyPlayers) && snapshot.lobbyPlayers.every(validProfile)
   && (snapshot.status === 'WAITING' ? snapshot.gameId === null && snapshot.revision === 0
     : typeof snapshot.gameId === 'string' && snapshot.gameId.length > 0 && snapshot.revision > 0);
