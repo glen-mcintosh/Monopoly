@@ -303,3 +303,22 @@ test('the live screen sends legal turn actions and follows authoritative end-tur
   expect(screen.getByRole('heading', { name: 'Turn 2' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeEnabled();
 });
+
+test('a verified live roll animates the board once while dice and phase stay authoritative', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  render(<WebSocketProvider url="ws://live-dice"><Lobby /></WebSocketProvider>);
+  openRecovery(0); receiveRecovery(0, 'lobbyStatus', { userId: 'user-12345678' });
+  const initial = recoveryState(); receiveRecovery(0, 'gameState', initial); finishSync(0, initial);
+  const rolled = { ...initial, revision: 2, stateVersion: 2, phase: 'RESOLVING_SPACE', availableActions: [],
+    players: initial.players.map(player => ({ ...player, position: 7 })),
+    lastRoll: { gameId: initial.gameId, turnNumber: 1, userId: 'user-12345678', die1: 2, die2: 5, total: 7, origin: 0, destination: 7, passedGo: false } };
+  receiveRecovery(0, 'gameState', rolled);
+  expect(screen.getByRole('status', { name: 'Dice result' })).toHaveTextContent('2 + 5 = 7');
+  expect(screen.getByRole('img', { name: 'Alice: GO' })).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Turn status' })).toHaveTextContent('Landing rules are not implemented');
+  for (let i = 0; i < 7; i++) act(() => jest.advanceTimersByTime(140));
+  expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
+  receiveRecovery(0, 'gameState', { ...rolled, stateVersion: 3, revision: 3 });
+  expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+});
