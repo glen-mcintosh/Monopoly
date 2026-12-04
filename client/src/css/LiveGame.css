@@ -13,3 +13,9 @@
 .turn-actions button:focus-visible { outline: 3px solid #b77712; outline-offset: 3px; }
 .turn-panel [role="alert"] { color: #9b2424; }
 @media (max-width: 640px) { .turn-panel, .live-game-header { margin: .75rem; } }
+.live-dice { max-width: 60rem; margin: 1rem auto; padding: 1.25rem; border-radius: 1rem; background: #fff; text-align: left; }
+.live-dice h2 { margin-top: 0; }
+.live-dice-faces { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.live-dice-faces > span:first-child { font-size: 3rem; line-height: 1; }
+.live-dice-numbers { font-size: 1.25rem; font-weight: 700; }
+@media (max-width: 640px) { .live-dice { margin: .75rem; } }
