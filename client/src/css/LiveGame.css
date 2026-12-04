@@ -3,3 +3,13 @@
 .live-game-header h1:focus-visible { outline: 3px solid #176b50; outline-offset: 4px; }
 .lobby-game-start { padding: 1rem 0; border-top: 1px solid #d8e0dc; border-bottom: 1px solid #d8e0dc; margin-bottom: 1rem; }
 .lobby-game-start h2 { font-size: 1.1rem; }
+.turn-panel { max-width: 60rem; margin: 1rem auto; padding: 1.25rem; border-radius: 1rem; background: #fff; text-align: left; }
+.turn-panel h2 { margin-top: 0; }
+.turn-active-player { display: flex; align-items: center; gap: .75rem; }
+.turn-active-player .player-avatar { width: 2rem; height: 2rem; flex-shrink: 0; }
+.turn-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.turn-actions button { padding: .75rem 1.25rem; border: 1px solid #176b50; border-radius: .5rem; background: #176b50; color: #fff; font: inherit; cursor: pointer; }
+.turn-actions button:disabled { opacity: .5; cursor: default; }
+.turn-actions button:focus-visible { outline: 3px solid #b77712; outline-offset: 3px; }
+.turn-panel [role="alert"] { color: #9b2424; }
+@media (max-width: 640px) { .turn-panel, .live-game-header { margin: .75rem; } }

@@ -280,3 +280,26 @@ test('malformed player positions preserve cached state, request resync, and reco
   expect(currentRecoveryState()).toEqual(recovered);
   expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
 });
+
+test('the live screen sends legal turn actions and follows authoritative end-turn confirmation', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  render(<WebSocketProvider url="ws://live-turn"><Lobby /></WebSocketProvider>);
+  openRecovery(0);
+  receiveRecovery(0, 'lobbyStatus', { userId: 'user-12345678' });
+  const initial = recoveryState();
+  receiveRecovery(0, 'gameState', initial); finishSync(0, initial);
+  userEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
+  const roll = JSON.parse(sockets[0].send.mock.calls[sockets[0].send.mock.calls.length - 1][0]);
+  expect(roll).toEqual({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: initial.gameId,
+    turnNumber: 1, expectedRevision: 1, requestId: '12345678-0000-0000-0000-000000000000' } });
+  const resolved = { ...initial, stateVersion: 2, revision: 2, phase: 'AWAITING_END_TURN', availableActions: ['END_TURN'],
+    lastRoll: { userId: 'user-12345678', turnNumber: 1 } };
+  receiveRecovery(0, 'gameState', resolved);
+  userEvent.click(screen.getByRole('button', { name: 'End Turn' }));
+  expect(JSON.parse(sockets[0].send.mock.calls[sockets[0].send.mock.calls.length - 1][0])).toEqual({ type: 'endTurn', payload: {
+    userId: 'user-12345678', gameId: initial.gameId, turnNumber: 1, expectedRevision: 2, requestId: '12345678-0000-0000-0000-000000000000' } });
+  expect(screen.getByRole('button', { name: 'Ending turn…' })).toBeDisabled();
+  receiveRecovery(0, 'gameState', { ...resolved, stateVersion: 3, revision: 3, turnNumber: 2, phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'] });
+  expect(screen.getByRole('heading', { name: 'Turn 2' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeEnabled();
+});

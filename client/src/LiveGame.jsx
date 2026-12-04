@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { GameProvider } from './context/GameContext';
 import GameBoard from './board/GameBoard';
+import TurnPanel from './gameplay/TurnPanel';
 import PlayerLegend from './board/PlayerLegend';
 import './css/LiveGame.css';
 export default function LiveGame({ connection }) {
@@ -15,5 +16,5 @@ export default function LiveGame({ connection }) {
       : member ? 'You have joined this game.' : 'This game is already in progress. You are viewing the board; new players cannot join until the lobby is reset.'}</p>
     {syncError && <button onClick={resyncGame}>Retry synchronization</button>}
     <p>Live game · Board positions come from the server.</p>
-  </header><GameProvider authoritativePlayers={players}><GameBoard /><PlayerLegend /></GameProvider></main>;
+  </header><TurnPanel connection={connection} /><GameProvider authoritativePlayers={players}><GameBoard /><PlayerLegend /></GameProvider></main>;
 }
