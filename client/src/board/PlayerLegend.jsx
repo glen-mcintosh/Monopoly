@@ -1,5 +1,6 @@
 import React from 'react';
 import { useGame } from '../context/GameContext';
+import { isBoardPosition } from './positions';
 import { boardConfig } from './BoardConfig';
 import PlayerToken, { playerName } from './PlayerToken';
 import '../css/PlayerLegend.css';
@@ -14,7 +15,7 @@ const PlayerLegend = () => {
           <li key={player.id}>
             <PlayerToken player={player} className="legend-token" />
             <div><h3>{playerName(player)}</h3><p>Token {player.id}</p>
-              <span>{player.isInJail ? 'Jail' : boardConfig[player.position].name}</span>
+              <span>{!isBoardPosition(player.position) ? 'Position unavailable' : player.isInJail ? 'Jail' : boardConfig[player.position].name}</span>
             </div>
           </li>
         ))}

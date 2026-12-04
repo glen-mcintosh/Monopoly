@@ -150,7 +150,7 @@ test('the preview dice control uses cached server state and leaves local board p
     { userId: 'user-87654321', displayName: 'Bob', color: '#4caf50', number: 2 },
   ];
   receive('lobbyStatus', { userId: 'user-12345678' }); receive('lobbyProfiles', profiles);
-  const state = { gameId: 'game-1', status: 'STARTED', players: profiles, hostUserId: 'user-12345678',
+  const state = { gameId: 'game-1', status: 'STARTED', players: profiles.map(player => ({ ...player, position: 0 })), hostUserId: 'user-12345678',
     activePlayerId: 'user-12345678', phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], turnNumber: 1, revision: 1, lastRoll: null,
     serverInstanceId: 'server-1', stateVersion: 1, lobbyGeneration: 1, lobbyPlayers: profiles };
   receive('gameState', state);
@@ -260,4 +260,23 @@ test('an empty waiting-lobby reset is visible even without a previous initialize
   receiveRecovery(0, 'gameState', waiting); expect(screen.getByTestId('sync-reason')).toBeEmptyDOMElement();
   receiveRecovery(0, 'gameState', { ...waiting, stateVersion: 2, lobbyGeneration: 2 });
   expect(screen.getByTestId('sync-reason')).toHaveTextContent('GAME_RESET');
+});
+
+test('malformed player positions preserve cached state, request resync, and recover', () => {
+  beginRecovery();
+  const good = currentRecoveryState();
+  const malformed = recoveryState({ stateVersion: 2, revision: 2,
+    players: good.players.map(({ position, ...player }) => player) });
+  receiveRecovery(0, 'gameState', malformed);
+  expect(currentRecoveryState()).toEqual(good);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  expect(syncRequestFor(0).payload.knownStateVersion).toBe(good.stateVersion);
+  finishSync(0, malformed);
+  expect(currentRecoveryState()).toEqual(good);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  const recovered = recoveryState({ stateVersion: 3, revision: 2,
+    players: good.players.map(player => ({ ...player, position: 39 })) });
+  finishSync(0, recovered);
+  expect(currentRecoveryState()).toEqual(recovered);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
 });
