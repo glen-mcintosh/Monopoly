@@ -97,3 +97,10 @@
 .game-recovery [role="alert"] { color: #9b2424; }
 .game-recovery button { min-height: 44px; }
 .game-recovery button:focus-visible { outline: 3px solid #24382b; outline-offset: 2px; }
+
+.purchase-decision { margin-top: 8px; padding: 8px; border: 1px solid #a7bba9; border-radius: 6px; background: #edf3ec; }
+.purchase-decision h3 { margin: 0 0 6px; font-size: 14px; }
+.live-game-sidebar .player-legend .owned-properties { display: block; margin-top: 4px; }
+.live-game-sidebar .player-legend .owned-properties li { display: list-item; margin-top: 3px; font-size: 11px; }
+
+.player-legend [aria-label$="owned properties"] > strong { font-size: 11px; }

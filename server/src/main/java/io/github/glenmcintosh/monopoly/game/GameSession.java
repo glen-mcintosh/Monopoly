@@ -8,7 +8,7 @@ public final class GameSession {
     public static final int STARTING_BALANCE = BoardCatalog.standard().rules().startingBalance();
     public enum Status { WAITING, STARTED }
     public enum Phase { AWAITING_ROLL, RESOLVING_MOVEMENT, RESOLVING_SPACE, AWAITING_END_TURN }
-    public enum Action { ROLL_DICE, END_TURN }
+    public enum Action { ROLL_DICE, END_TURN, BUY_PROPERTY, PASS_PROPERTY }
     /** Only a server-side rule resolver may report these outcomes; never accept them from clients. */
     public enum SpaceResolution { PENDING, RESOLVED, EXTRA_ROLL }
     public record Profile(String userId, String displayName, String color, int number) {}
@@ -16,11 +16,14 @@ public final class GameSession {
                          int position, boolean isInJail, int balance, boolean connected) {}
     public record RollResult(String gameId, long turnNumber, String userId, int die1, int die2,
                              int total, int origin, int destination, boolean passedGo) {}
+    public record PurchaseDecision(String id, String userId, String spaceId, int spaceIndex, int price) {}
     public record Snapshot(String gameId, Status status, String hostUserId, List<Player> players,
                            List<String> turnOrder, String activePlayerId, long revision,
                            Phase phase, long turnNumber, List<Action> availableActions, RollResult lastRoll,
-                           String rulesetId, LandingResolver.Landing lastLanding, LandingResolver.Obligation pendingObligation) {
+                           String rulesetId, LandingResolver.Landing lastLanding, LandingResolver.Obligation pendingObligation,
+                           Map<String, String> ownership, PurchaseDecision pendingPurchase) {
         public Snapshot {
+            ownership = Map.copyOf(ownership);
             players = List.copyOf(players);
             turnOrder = List.copyOf(turnOrder);
             availableActions = List.copyOf(availableActions);
@@ -45,16 +48,18 @@ public final class GameSession {
     public synchronized boolean hasStarted() { return state != null; }
 
     private Snapshot build(String gameId, Status status, String host, List<Player> players,
-                                  List<String> order, String active, long revision, Phase phase, long turn, RollResult lastRoll, LandingResolver.Landing lastLanding, LandingResolver.Obligation obligation) {
+                                  List<String> order, String active, long revision, Phase phase, long turn, RollResult lastRoll, LandingResolver.Landing lastLanding, LandingResolver.Obligation obligation, Map<String, String> ownership, PurchaseDecision purchase) {
         boolean connected = players.stream().anyMatch(p -> p.userId().equals(active) && p.connected());
         List<Action> actions = !connected ? List.of() : phase == Phase.AWAITING_ROLL ? List.of(Action.ROLL_DICE)
-            : phase == Phase.AWAITING_END_TURN ? List.of(Action.END_TURN) : List.of();
-        return new Snapshot(gameId, status, host, players, order, active, revision, phase, turn, actions, lastRoll, catalog.rules().id(), lastLanding, obligation);
+            : phase == Phase.AWAITING_END_TURN ? List.of(Action.END_TURN)
+            : purchase != null ? (players.stream().filter(p -> p.userId().equals(active)).findFirst().orElseThrow().balance() >= purchase.price()
+                ? List.of(Action.BUY_PROPERTY, Action.PASS_PROPERTY) : List.of(Action.PASS_PROPERTY)) : List.of();
+        return new Snapshot(gameId, status, host, players, order, active, revision, phase, turn, actions, lastRoll, catalog.rules().id(), lastLanding, obligation, ownership, purchase);
     }
 
     public synchronized Snapshot snapshot(String lobbyHostUserId) {
         return state == null
-            ? build(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0, null, 0, null, null, null)
+            ? build(null, Status.WAITING, lobbyHostUserId, List.of(), List.of(), null, 0, null, 0, null, null, null, Map.of(), null)
             : state;
     }
 
@@ -78,7 +83,7 @@ public final class GameSession {
             .toList();
         List<String> order = players.stream().map(Player::userId).toList();
         state = build(UUID.randomUUID().toString(), Status.STARTED, hostUserId,
-            players, order, order.get(0), 1, Phase.AWAITING_ROLL, 1, null, null, null);
+            players, order, order.get(0), 1, Phase.AWAITING_ROLL, 1, null, null, null, Map.of(), null);
     }
 
     private void requireTurn(String gameId, long turnNumber, String userId, Phase expected) {
@@ -110,7 +115,7 @@ public final class GameSession {
 
     private void transition(String active, Phase phase, long turn) {
         state = build(state.gameId(), state.status(), state.hostUserId(), state.players(), state.turnOrder(),
-            active, state.revision() + 1, phase, turn, state.lastRoll(), state.lastLanding(), state.pendingObligation());
+            active, state.revision() + 1, phase, turn, state.lastRoll(), state.lastLanding(), state.pendingObligation(), state.ownership(), state.pendingPurchase());
     }
 
     /** Validate before drawing; publish dice and movement together as one immutable state change. */
@@ -134,10 +139,44 @@ public final class GameSession {
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
             ? new Player(p.userId(), p.displayName(), p.color(), p.number(), destination,
                 p.isInJail(), balance, p.connected()) : p).toList();
+        PurchaseDecision purchase = null;
+        LandingResolver.Landing landing = outcome.landing();
+        if (landing != null && landing.kind() == LandingResolver.Kind.PURCHASES_DEFERRED) {
+            BoardCatalog.Space space = catalog.at(destination);
+            boolean owned = state.ownership().containsKey(space.id());
+            if (!owned) purchase = new PurchaseDecision(UUID.randomUUID().toString(), userId, space.id(), destination, space.purchasePrice());
+            landing = landingWith(landing, owned ? LandingResolver.Kind.PROPERTY_OWNED : LandingResolver.Kind.PURCHASE_PENDING, balance);
+        }
         // Movement, salary, tax and the resulting phase are committed in one revision.
         state = build(state.gameId(), state.status(), state.hostUserId(), players, state.turnOrder(),
-            userId, state.revision() + 1, outcome.complete() ? Phase.AWAITING_END_TURN : Phase.RESOLVING_SPACE, turnNumber,
-            result, outcome.landing(), outcome.obligation());
+            userId, state.revision() + 1, outcome.complete() && purchase == null ? Phase.AWAITING_END_TURN : Phase.RESOLVING_SPACE, turnNumber,
+            result, landing, outcome.obligation(), state.ownership(), purchase);
+    }
+
+    private static LandingResolver.Landing landingWith(LandingResolver.Landing landing, LandingResolver.Kind kind, int balance) {
+        return new LandingResolver.Landing(landing.gameId(), landing.turnNumber(), landing.userId(), landing.spaceId(), landing.spaceIndex(),
+            kind, landing.salaryAwarded(), landing.taxPaid(), landing.balanceBefore(), balance);
+    }
+
+    public synchronized void decidePurchase(String gameId, long turnNumber, String userId, long expectedRevision,
+                                             String decisionId, String spaceId, boolean buy) {
+        requireRevision(gameId, turnNumber, userId, expectedRevision);
+        requireTurn(gameId, turnNumber, userId, Phase.RESOLVING_SPACE);
+        PurchaseDecision decision = state.pendingPurchase();
+        if (decision == null || !decision.id().equals(decisionId) || !decision.spaceId().equals(spaceId) || !decision.userId().equals(userId))
+            throw new RuleViolation("STALE_DECISION", "This purchase decision is no longer available.");
+        if (state.ownership().containsKey(spaceId)) throw new RuleViolation("PROPERTY_OWNED", "This property already has an owner.");
+        Player player = state.players().stream().filter(p -> p.userId().equals(userId)).findFirst().orElseThrow();
+        int price = catalog.byId(spaceId).purchasePrice();
+        if (buy && player.balance() < price) throw new RuleViolation("INSUFFICIENT_FUNDS", "There is not enough cash to buy this property. You can Pass.");
+        int balance = buy ? Math.subtractExact(player.balance(), price) : player.balance();
+        Map<String, String> ownership = new LinkedHashMap<>(state.ownership());
+        if (buy) ownership.put(spaceId, userId);
+        List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
+            ? new Player(p.userId(), p.displayName(), p.color(), p.number(), p.position(), p.isInJail(), balance, p.connected()) : p).toList();
+        state = build(state.gameId(), state.status(), state.hostUserId(), players, state.turnOrder(), userId, state.revision() + 1,
+            Phase.AWAITING_END_TURN, turnNumber, state.lastRoll(), landingWith(state.lastLanding(), buy ? LandingResolver.Kind.PURCHASED : LandingResolver.Kind.PASSED, balance),
+            state.pendingObligation(), ownership, null);
     }
 
     /** Internal hook for future asynchronous rule processors; clients use atomic rollDice instead. */
@@ -156,6 +195,8 @@ public final class GameSession {
     public synchronized void resolveSpace(String gameId, long turnNumber, String userId, SpaceResolution resolution) {
         requireTurn(gameId, turnNumber, userId, Phase.RESOLVING_SPACE);
         Objects.requireNonNull(resolution);
+        if (state.pendingPurchase() != null && resolution != SpaceResolution.PENDING)
+            throw new RuleViolation("PURCHASE_PENDING", "Choose Buy or Pass before completing this turn.");
         if (state.pendingObligation() != null && resolution != SpaceResolution.PENDING)
             throw new RuleViolation("PAYMENT_PENDING", "The mandatory payment must be settled before completing this turn.");
         if (resolution == SpaceResolution.PENDING) return;
@@ -175,7 +216,7 @@ public final class GameSession {
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
             ? new Player(p.userId(), displayName, p.color(), p.number(), p.position(), p.isInJail(), p.balance(), p.connected()) : p).toList();
         state = build(state.gameId(), state.status(), state.hostUserId(), players,
-            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll(), state.lastLanding(), state.pendingObligation());
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll(), state.lastLanding(), state.pendingObligation(), state.ownership(), state.pendingPurchase());
     }
 
     public synchronized void setConnected(String userId, boolean connected) {
@@ -183,7 +224,7 @@ public final class GameSession {
         List<Player> players = state.players().stream().map(p -> p.userId().equals(userId)
             ? new Player(p.userId(), p.displayName(), p.color(), p.number(), p.position(), p.isInJail(), p.balance(), connected) : p).toList();
         state = build(state.gameId(), state.status(), state.hostUserId(), players,
-            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll(), state.lastLanding(), state.pendingObligation());
+            state.turnOrder(), state.activePlayerId(), state.revision() + 1, state.phase(), state.turnNumber(), state.lastRoll(), state.lastLanding(), state.pendingObligation(), state.ownership(), state.pendingPurchase());
     }
 
     public synchronized void reset() { state = null; }

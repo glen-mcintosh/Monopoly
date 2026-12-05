@@ -9,7 +9,9 @@ public final class CommandJournal {
     public static final int CAPACITY = 512;
     public static final long TTL_NANOS = Duration.ofMinutes(10).toNanos();
     public record Key(String gameId, String userId, String requestId) {}
-    public record Fingerprint(String type, long turnNumber, long expectedRevision) {}
+    public record Fingerprint(String type, long turnNumber, long expectedRevision, String decisionId, String spaceId) {
+        public Fingerprint(String type, long turnNumber, long expectedRevision) { this(type, turnNumber, expectedRevision, null, null); }
+    }
     public record Response(String type, Map<String, Object> payload) {
         public Response { payload = Collections.unmodifiableMap(new LinkedHashMap<>(payload)); }
     }

@@ -3,6 +3,10 @@ import { boardConfig } from '../board/BoardConfig';
 
 const money = value => `$${value.toLocaleString('en-US')}`;
 const explanations = {
+  PURCHASE_PENDING: 'Choose Buy or Pass in the turn controls before ending this turn.',
+  PURCHASED: 'Property purchased. Ownership and cash are confirmed by the server.',
+  PASSED: 'Purchase passed. The property remains unowned; no auction is held.',
+  PROPERTY_OWNED: 'This property already has an owner. No repurchase is offered. Rent is not implemented yet.',
   NEUTRAL: 'No payment or decision is required on this space.',
   TAX_PAID: 'The fixed tax was paid to the bank.',
   PAYMENT_PENDING: 'There is not enough cash to pay this mandatory tax. The turn is paused; debt settlement arrives in the insolvency follow-up.',
@@ -27,7 +31,7 @@ export default function LandingResult({ game }) {
     </div> : <p>Roll to resolve your first landing.</p>}
     <details><summary>First playable rules</summary>
       <p>One roll per turn, including doubles. GO salary and fixed taxes apply automatically. Free Parking and Just Visiting have no effect.</p>
-      <p>Purchases, rent, card effects, Jail transfers/release and insolvency settlement are upcoming tickets. No auctions, buildings, mortgages or trading are active.</p>
+      <p>Rent, card effects, Jail transfers/release and insolvency settlement are upcoming tickets. Unowned properties offer Buy or Pass. No auctions, buildings, mortgages or trading are active.</p>
     </details>
   </section>;
 }

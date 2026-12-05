@@ -1,6 +1,6 @@
 # Monopoly
 
-A React Monopoly board with a Java WebSocket server. Players join with a browser-persisted generated identity, choose a display name, and receive an assigned color. The live game synchronizes turns, dice, movement, GO salary and fixed taxes across players. Purchases, rent, cards, Jail rules and insolvency are upcoming work. `/board` remains a separate local preview.
+A React Monopoly board with a Java WebSocket server. Players join with a browser-persisted generated identity, choose a display name, and receive an assigned color. The live game synchronizes turns, dice, movement, GO salary, fixed taxes and property purchases across players. Rent, cards, Jail rules and insolvency are upcoming work. `/board` remains a separate local preview.
 
 ## Project structure
 
@@ -94,3 +94,5 @@ The lobby at `/` (also `/game`) now opens the shared game when the server confir
 The [server-owned board rules catalog](docs/board-rules-catalog.md) defines the first-playable story's validated board indices and economic facts. Its gameplay effects are implemented incrementally under #62; the catalog ticket alone does not complete landing resolution.
 
 [Ordinary landing resolution](docs/ordinary-landings.md) describes automatic GO salary, taxes, pending obligations and current gameplay limitations.
+
+[Property purchases](docs/property-purchases.md) documents Buy/Pass decisions, ownership and validated command recovery.

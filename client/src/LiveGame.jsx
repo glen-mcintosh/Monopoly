@@ -21,7 +21,7 @@ export default function LiveGame({ connection }) {
     <GameRecovery connection={connection} live />
     {isConnected && isGameSynchronized && <p>{member ? 'You have joined this game.' : 'This game is already in progress. You are viewing the board; new players cannot join until the lobby is reset.'}</p>}
     <p>Live game · Board positions come from the server.</p>
-  </header><TurnPanel connection={connection} /><DiceResult game={gameState} /><LandingResult game={gameState} /></div><PlayerLegend showLiveDetails activePlayerId={gameState.activePlayerId} /></aside>
+  </header><TurnPanel connection={connection} /><DiceResult game={gameState} /><LandingResult game={gameState} /></div><PlayerLegend showLiveDetails ownership={gameState.ownership || {}} activePlayerId={gameState.activePlayerId} /></aside>
     <div className="live-game-board"><GameBoard /></div>
   </GameProvider></main>;
 }

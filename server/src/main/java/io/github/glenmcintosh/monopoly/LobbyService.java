@@ -110,7 +110,7 @@ public final class LobbyService implements AutoCloseable {
             JsonElement rawPayload = envelope.get("payload");
             if (rawPayload == null || !rawPayload.isJsonObject()) throw new IllegalArgumentException();
             JsonObject payload = rawPayload.getAsJsonObject();
-            if (Set.of("rollDice", "endTurn", "syncGame").contains(type)) {
+            if (Set.of("rollDice", "endTurn", "buyProperty", "passProperty", "syncGame").contains(type)) {
                 requestId = optionalString(payload, "requestId");
                 if (requestId != null && !requestId.matches("[A-Za-z0-9_-]{1,64}")) requestId = null;
             }
@@ -119,6 +119,8 @@ public final class LobbyService implements AutoCloseable {
                 case "identifyPlayer": join(connection, playerId(payload), true, payload); break;
                 case "updateProfile": updateProfile(connection, playerId(payload), payload); break;
                 case "startGame": startGame(connection, playerId(payload)); break;
+                case "buyProperty": turnCommand(connection, payload, "buyProperty"); break;
+                case "passProperty": turnCommand(connection, payload, "passProperty"); break;
                 case "endTurn": turnCommand(connection, payload, "endTurn"); break;
                 case "rollDice": turnCommand(connection, payload, "rollDice"); break;
                 case "syncGame": syncGame(connection, payload); break;
@@ -274,8 +276,14 @@ public final class LobbyService implements AutoCloseable {
     }
 
     private void turnCommand(Connection connection, JsonObject payload, String type) {
-        if (!payload.keySet().equals(Set.of("userId", "gameId", "turnNumber", "requestId", "expectedRevision")))
+        boolean purchase = type.equals("buyProperty") || type.equals("passProperty");
+        Set<String> fields = purchase ? Set.of("userId", "gameId", "turnNumber", "requestId", "expectedRevision", "decisionId", "spaceId")
+            : Set.of("userId", "gameId", "turnNumber", "requestId", "expectedRevision");
+        if (!payload.keySet().equals(fields))
             throw new IllegalArgumentException();
+        String decisionId = purchase ? string(payload.get("decisionId")) : null;
+        String spaceId = purchase ? string(payload.get("spaceId")) : null;
+        if (purchase && (decisionId.isBlank() || decisionId.length() > 64 || !spaceId.matches("[a-z0-9-]{1,64}"))) throw new IllegalArgumentException();
         String userId = playerId(payload);
         String gameId = string(payload.get("gameId"));
         String requestId = string(payload.get("requestId"));
@@ -300,7 +308,7 @@ public final class LobbyService implements AutoCloseable {
             return;
         }
         CommandJournal.Key key = new CommandJournal.Key(gameId, boundId, requestId);
-        CommandJournal.Fingerprint fingerprint = new CommandJournal.Fingerprint(type, turnNumber, expectedRevision);
+        CommandJournal.Fingerprint fingerprint = new CommandJournal.Fingerprint(type, turnNumber, expectedRevision, decisionId, spaceId);
         CommandJournal.Entry previous = journal.find(key);
         if (previous != null) {
             if (!previous.fingerprint().equals(fingerprint))
@@ -315,12 +323,15 @@ public final class LobbyService implements AutoCloseable {
         CommandJournal.Response response;
         try {
             if (type.equals("rollDice")) game.rollDice(gameId, turnNumber, boundId, expectedRevision);
+            else if (purchase) game.decidePurchase(gameId, turnNumber, boundId, expectedRevision, decisionId, spaceId, type.equals("buyProperty"));
             else game.endTurn(gameId, turnNumber, boundId, expectedRevision);
             GameSession.Snapshot after = gameState();
             result.put("status", "ACCEPTED"); result.put("appliedRevision", after.revision());
             result.put("lastRoll", type.equals("rollDice") ? after.lastRoll() : null);
             result.put("lastLanding", type.equals("rollDice") ? after.lastLanding() : null);
             result.put("pendingObligation", after.pendingObligation());
+            result.put("pendingPurchase", after.pendingPurchase());
+            result.put("ownership", after.ownership());
             response = new CommandJournal.Response("commandResult", result);
         } catch (GameSession.RuleViolation violation) {
             result.put("code", violation.code()); result.put("message", violation.getMessage());

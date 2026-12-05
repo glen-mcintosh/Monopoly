@@ -1,9 +1,10 @@
+import { ownableSpaces } from '../board/ownership';
 import { isBoardPosition } from '../board/positions';
 
 const validProfile = player => player && typeof player.userId === 'string'
   && typeof player.displayName === 'string' && typeof player.color === 'string';
 
-const kinds = ['NEUTRAL', 'TAX_PAID', 'PAYMENT_PENDING', 'CARDS_DEFERRED', 'PURCHASES_DEFERRED', 'JAIL_DEFERRED'];
+const kinds = ['PURCHASE_PENDING', 'PROPERTY_OWNED', 'PURCHASED', 'PASSED', 'NEUTRAL', 'TAX_PAID', 'PAYMENT_PENDING', 'CARDS_DEFERRED', 'PURCHASES_DEFERRED', 'JAIL_DEFERRED'];
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
 const validLanding = snapshot => {
   const landing = snapshot.lastLanding;
@@ -21,6 +22,20 @@ const validObligation = snapshot => {
     && snapshot.players.some(player => player.userId === due.debtorUserId));
 };
 
+const validPurchases = snapshot => {
+  if (snapshot.ownership === null) return false;
+  if (snapshot.ownership != null && (typeof snapshot.ownership !== 'object' || Array.isArray(snapshot.ownership)
+      || Object.entries(snapshot.ownership).some(([space, owner]) => !Object.prototype.hasOwnProperty.call(ownableSpaces, space)
+        || !snapshot.players.some(player => player.userId === owner)))) return false;
+  const decision = snapshot.pendingPurchase;
+  return decision == null || (typeof decision.id === 'string' && decision.id.length > 0
+    && typeof decision.spaceId === 'string' && Object.prototype.hasOwnProperty.call(ownableSpaces, decision.spaceId)
+    && isBoardPosition(decision.spaceIndex) && ownableSpaces[decision.spaceId].index === decision.spaceIndex
+    && Number.isSafeInteger(decision.price) && decision.price > 0 && snapshot.phase === 'RESOLVING_SPACE'
+    && decision.userId === snapshot.activePlayerId && snapshot.players.some(player => player.userId === decision.userId)
+    && !snapshot.ownership?.[decision.spaceId] && !snapshot.pendingObligation);
+};
+
 // Full snapshots are ordered across games/resets within one server instance.
 export const isGameSnapshot = snapshot => !!snapshot
   && ['WAITING', 'STARTED'].includes(snapshot.status)
@@ -30,7 +45,7 @@ export const isGameSnapshot = snapshot => !!snapshot
   && Number.isSafeInteger(snapshot.lobbyGeneration) && snapshot.lobbyGeneration > 0
   && Array.isArray(snapshot.players) && snapshot.players.every(player => validProfile(player) && isBoardPosition(player.position))
   && Array.isArray(snapshot.lobbyPlayers) && snapshot.lobbyPlayers.every(validProfile)
-  && (snapshot.rulesetId == null || snapshot.rulesetId === 'FIRST_PLAYABLE_V1') && validLanding(snapshot) && validObligation(snapshot)
+  && (snapshot.rulesetId == null || snapshot.rulesetId === 'FIRST_PLAYABLE_V1') && validLanding(snapshot) && validObligation(snapshot) && validPurchases(snapshot)
   && (snapshot.status === 'WAITING' ? snapshot.gameId === null && snapshot.revision === 0
     : typeof snapshot.gameId === 'string' && snapshot.gameId.length > 0 && snapshot.revision > 0);
 

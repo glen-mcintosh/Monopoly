@@ -1,4 +1,5 @@
 import React from 'react';
+import { boardConfig } from '../board/BoardConfig';
 import useGameCommand from './useGameCommand';
 import CommandFeedback from './CommandFeedback';
 import PlayerAvatar from '../players/PlayerAvatar';
@@ -22,6 +23,7 @@ export default function TurnPanel({ connection }) {
     : action.command?.status === 'uncertain' ? 'The action outcome is unknown. Use the recovery controls below.'
     : action.needsSync ? 'Synchronize before choosing another action.'
     : pending ? 'Waiting for the server to confirm your action…'
+    : game.pendingPurchase ? `${active?.displayName || 'The active player'} · Seat ${active?.number} is choosing whether to buy or pass.`
     : game.pendingObligation ? 'A mandatory payment is pending. This turn cannot advance until the debt is settled.'
     : game.phase === 'RESOLVING_SPACE' ? 'Waiting for the server to resolve this landing or decision.'
     : game.phase === 'RESOLVING_MOVEMENT' ? 'Waiting for the server to finish movement.'
@@ -38,6 +40,18 @@ export default function TurnPanel({ connection }) {
       <button type="button" disabled={!canRoll || action.blocked} onClick={() => action.send('rollDice')}>{pending?.type === 'rollDice' ? 'Rolling…' : 'Roll Dice'}</button>
       <button type="button" disabled={!canEnd || action.blocked} onClick={() => action.send('endTurn')}>{pending?.type === 'endTurn' ? 'Ending turn…' : 'End Turn'}</button>
     </div>
+    {game.pendingPurchase && <div className="purchase-decision" role="group" aria-label="Property purchase decision">
+      <h3>{boardConfig[game.pendingPurchase.spaceIndex]?.name || game.pendingPurchase.spaceId}</h3>
+      <p>Purchase price: ${game.pendingPurchase.price.toLocaleString('en-US')}</p>
+      {yours ? <>
+        {!game.availableActions?.includes('BUY_PROPERTY') && <p>Not enough cash to buy. You can Pass.</p>}
+        <div className="turn-actions">
+          <button type="button" disabled={!action.canSend('buyProperty') || action.blocked} onClick={() => action.send('buyProperty')}>{pending?.type === 'buyProperty' ? 'Buying…' : 'Buy Property'}</button>
+          <button type="button" disabled={!action.canSend('passProperty') || action.blocked} onClick={() => action.send('passProperty')}>{pending?.type === 'passProperty' ? 'Passing…' : 'Pass'}</button>
+        </div>
+      </> : <p>Waiting for {active?.displayName} · Seat {active?.number} to decide.</p>}
+      <p>Passing leaves this property unowned. Auctions are deferred.</p>
+    </div>}
     <CommandFeedback action={action} />
   </section>;
 }
