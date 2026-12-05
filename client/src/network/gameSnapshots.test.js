@@ -54,3 +54,14 @@ test('invalid landing amounts or obligation state cannot poison the accepted cac
   }
   expect(isGameSnapshot({ ...before, pendingObligation: { id: 'due', debtorUserId: player.userId, creditorType: 'BANK', creditorUserId: null, reason: 'TAX', spaceId: 'income-tax', amount: 200 }, phase: 'AWAITING_END_TURN' })).toBe(false);
 });
+test('purchase decisions and ownership reject invalid context without replacing accepted state', () => {
+  const base = { ...state, players: [{ userId: 'a', displayName: 'Alex', color: 'red', position: 3 }] };
+  const incoming = { ...base, phase: 'RESOLVING_SPACE', activePlayerId: base.players[0].userId, ownership: {},
+    pendingPurchase: { id: 'decision-1', userId: base.players[0].userId, spaceId: 'baltic-avenue', spaceIndex: 3, price: 60 } };
+  expect(reconcileGameSnapshot(null,incoming)).toBe(incoming);
+  for(const patch of [{price:-1},{spaceIndex:5},{userId:'unknown'},{id:''},{spaceId:'go'}, {spaceId:'unknown',spaceIndex:undefined}]) {
+    expect(reconcileGameSnapshot(base,{...incoming,pendingPurchase:{...incoming.pendingPurchase,...patch}})).toBe(base);
+  }
+  expect(reconcileGameSnapshot(base,{...incoming,ownership:null})).toBe(base);
+  expect(reconcileGameSnapshot(base,{...incoming,ownership:{'baltic-avenue':base.players[0].userId}})).toBe(base);
+});

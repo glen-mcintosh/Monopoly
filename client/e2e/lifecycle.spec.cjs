@@ -7,7 +7,13 @@ async function rejection(page, code) {
   await expect.poll(() => page.evaluate(code => window.__received.some(m => m.type === 'lobbyError' && m.payload.code === code), code)).toBe(true);
 }
 async function phase(server, expected) { await expect.poll(async () => (await server.state()).phase).toBe(expected); }
+async function pass(world, page) {
+  await expect.poll(async () => (await world.server.state()).phase).not.toBe('AWAITING_ROLL');
+  if ((await world.server.state()).pendingPurchase) await page.getByRole('button', { name: 'Pass', exact: true }).click();
+  await phase(world.server, 'AWAITING_END_TURN');
+}
 async function end(world, page) {
+  await pass(world, page);
   const turn = (await world.server.state()).turnNumber;
   await page.getByRole('button', { name: 'End Turn', exact: true }).click();
   await expect.poll(async () => (await world.server.state()).turnNumber).toBe(turn + 1);
@@ -24,7 +30,7 @@ for (const count of [2, 3, 4]) {
       await expect(page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
       for (const client of world.clients.filter(client => client.index !== index)) await expect(client.page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeDisabled();
       await page.getByRole('button', { name: 'Roll Dice', exact: true }).evaluate(button => { button.click(); button.click(); });
-      await phase(world.server, 'AWAITING_END_TURN');
+      await pass(world, page);
       for (const { page: view } of world.clients) {
         await expect(view.getByRole('status', { name: 'Dice result' })).toContainText(exactGo ? '2 + 2 = 4' : '6 + 6 = 12');
         await expect(view.getByRole('status', { name: 'Landing result' })).toContainText('Cash after landing');
@@ -47,7 +53,7 @@ test('server errors, shared-ID replay, stale-command auto recovery and reset', a
   await expect(shared.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
   await world.server.call('/fail-dice', {}); await host.getByRole('button', { name: 'Roll Dice', exact: true }).click();
   await expect(host.getByRole('alert')).toContainText('Unable to roll dice'); expect((await world.server.call('/state')).draws).toBe(0);
-  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await pass(world, host);
   const command = await host.evaluate(() => window.__sent.filter(m => m.type === 'rollDice').at(-1));
   await raw(shared, command.type, command.payload);
   await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), command.payload.requestId)).toBe(true);
@@ -58,14 +64,14 @@ test('server errors, shared-ID replay, stale-command auto recovery and reset', a
   const ended = await host.evaluate(() => window.__sent.filter(m => m.type === 'endTurn').at(-1));
   await raw(shared, ended.type, ended.payload);
   await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), ended.payload.requestId)).toBe(true);
-  await guest.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN'); await end(world, guest);
+  await guest.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await pass(world, guest); await end(world, guest);
   await world.server.call('/bump', {});
   await expect.poll(() => host.evaluate(() => window.__received.filter(m => m.type === 'gameState').at(-1)?.payload.revision)).toBe((await world.server.state()).revision);
   await host.evaluate(() => { window.__staleNext = true; });
   await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await rejection(host, 'STALE_STATE');
   await expect(host.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
   await expect(host.getByRole('button', { name: /synchron/i })).toHaveCount(0);
-  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await pass(world, host);
   expect((await world.server.call('/state')).draws).toBe(3); await world.converge();
   await world.server.call('/reset', {});
   for (const page of [host, guest, shared]) {
@@ -99,7 +105,7 @@ test('desktop/mobile geometry, keyboard, reduced motion and preview tile details
   expect(Math.abs(desktop.width - 810)).toBeLessThan(1); expect(Math.abs(desktop.x + desktop.width / 2 - 800)).toBeLessThan(1);
   expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(desktop.x + 1); expect(Math.abs(desktop.y - sidebar.y)).toBeLessThan(1);
   const roll = page.getByRole('button', { name: 'Roll Dice', exact: true }); await roll.focus(); await expect(roll).toBeFocused(); await page.keyboard.press('Enter');
-  await phase(world.server, 'AWAITING_END_TURN'); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
+  await pass(world, page); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const mobile = await board.boundingBox(); expect(Math.abs(mobile.width - mobile.height)).toBeLessThan(1);
@@ -129,7 +135,7 @@ test('trusted fixture controls reject unauthenticated calls and never ship in th
 test('production taxes, refresh and receipt replay preserve cash and allow the next ordinary turn', async ({ world }) => {
   await world.join(2); await world.start(); const host = world.clients[0].page;
   await world.server.call('/dice', { die1: 2, die2: 2 });
-  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await pass(world, host);
   await expect(host.getByRole('status', { name: 'Landing result' })).toContainText('Tax paid: −$200');
   await expect(host.getByRole('status', { name: 'Landing result' })).toContainText('Cash after landing: $1,300');
   const original = await host.evaluate(() => window.__sent.filter(m => m.type === 'rollDice').at(-1));
@@ -139,7 +145,39 @@ test('production taxes, refresh and receipt replay preserve cash and allow the n
   expect((await world.server.call('/state')).draws).toBe(1); await world.converge();
   await host.getByRole('button', { name: 'End Turn', exact: true }).click();
   await world.clients[1].page.getByRole('button', { name: 'Roll Dice', exact: true }).click();
-  await phase(world.server, 'AWAITING_END_TURN');
+  await pass(world, world.clients[1].page);
   expect((await world.server.state()).turnNumber).toBe(2);
   await world.converge();
+});
+
+test('production purchases restore decisions, debit once, share ownership and allow Pass', async ({ world }) => {
+  await world.join(2); await world.start(); const host=world.clients[0].page, guest=world.clients[1].page;
+  await world.server.call('/dice', { die1: 1, die2: 2 });
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE');
+  const original=(await world.server.state()).pendingPurchase;
+  await expect(host.getByRole('group', { name: 'Property purchase decision' })).toContainText('Purchase price: $60');
+  await expect(host.getByRole('button', { name: 'End Turn', exact: true })).toBeDisabled();
+  await expect(guest.getByText('Waiting for Alex · Seat 1 to decide.')).toBeVisible();
+  await expect(guest.getByRole('button', { name: 'Buy Property', exact: true })).toHaveCount(0);
+  await host.reload(); await expect(host.getByRole('button', { name: 'Buy Property', exact: true })).toBeEnabled();
+  expect((await world.server.state()).pendingPurchase.id).toBe(original.id);
+  const shared=await world.clients[0].context.newPage(); await shared.goto(world.app.url+'/game');
+  await expect(shared.getByRole('button', { name: 'Buy Property', exact: true })).toBeEnabled();
+  const before=await world.server.state();
+  await host.getByRole('button', { name: 'Buy Property', exact: true }).evaluate(button=>{button.click();button.click();});
+  await phase(world.server,'AWAITING_END_TURN');
+  const command=await host.evaluate(()=>window.__sent.filter(m=>m.type==='buyProperty').at(-1));
+  await raw(shared,command.type,command.payload);
+  await expect.poll(()=>shared.evaluate(id=>window.__received.some(m=>m.type==='commandResult'&&m.payload.requestId===id&&m.payload.replayed),command.payload.requestId)).toBe(true);
+  await raw(shared,'passProperty',{...command.payload,requestId:randomUUID(),expectedRevision:before.revision}); await rejection(shared,'STALE_STATE');
+  for(const page of [host,guest,shared]) await expect(page.getByLabel('Alex · Seat 1 owned properties')).toContainText('Baltic Avenue');
+  let state=await world.converge();expect(state.ownership).toEqual({'baltic-avenue':ids[0]});expect(state.players[0].balance).toBe(1440);
+  await host.reload();await expect(host.getByRole('button',{name:'End Turn',exact:true})).toBeEnabled();await end(world,host);
+  await world.server.call('/dice',{die1:1,die2:2});
+  await guest.getByRole('button',{name:'Roll Dice',exact:true}).click();await phase(world.server,'AWAITING_END_TURN');
+  expect((await world.server.state()).pendingPurchase).toBeNull();expect((await world.server.state()).players[1].balance).toBe(1500);await end(world,guest);
+  await world.server.call('/dice',{die1:1,die2:1});await host.getByRole('button',{name:'Roll Dice',exact:true}).click();await phase(world.server,'RESOLVING_SPACE');
+  await expect(host.getByRole('group',{name:'Property purchase decision'})).toContainText('Reading Railroad');
+  await host.getByRole('button',{name:'Pass',exact:true}).click();await phase(world.server,'AWAITING_END_TURN');
+  state=await world.converge();expect(state.ownership).toEqual({'baltic-avenue':ids[0]});expect(state.players[0].balance).toBe(1440);
 });

@@ -95,3 +95,35 @@ test('pending mandatory payment blocks both actions and explains the paused turn
   expect(screen.getByRole('status')).toHaveTextContent('mandatory payment is pending');
   expect(connection.sendMessage).not.toHaveBeenCalled();
 });
+test('purchase sends exact decision context once and waits for authoritative ownership', () => {
+  connection.gameState = { ...connection.gameState, phase: 'RESOLVING_SPACE', availableActions: ['BUY_PROPERTY', 'PASS_PROPERTY'],
+    pendingPurchase: { id: 'decision-1', userId: host.userId, spaceId: 'baltic-avenue', spaceIndex: 3, price: 60 } };
+  const view = render(<TurnPanel connection={connection} />);
+  expect(screen.getByRole('group', { name: 'Property purchase decision' })).toHaveTextContent('Baltic Avenue');
+  expect(screen.getByText('Purchase price: $60')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'End Turn' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Buy Property' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pass' }));
+  expect(connection.sendMessage).toHaveBeenCalledTimes(1);
+  expect(connection.sendMessage).toHaveBeenCalledWith('buyProperty', { userId: host.userId, gameId: 'game-42', turnNumber: 1,
+    requestId: 'request-42', expectedRevision: 1, decisionId: 'decision-1', spaceId: 'baltic-avenue' });
+  emit('commandResult', { requestId: 'request-42', requestType: 'buyProperty', gameId: 'game-42', userId: host.userId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: 2 });
+  expect(screen.getByRole('button', { name: 'Buying…' })).toBeDisabled();
+  update(view, { revision: 2, pendingPurchase: null, ownership: { 'baltic-avenue': host.userId }, phase: 'AWAITING_END_TURN', availableActions: ['END_TURN'] });
+  expect(screen.getByRole('button', { name: 'End Turn' })).toBeEnabled();
+});
+test.each(['insufficient', 'observer', 'offline', 'syncing'])('purchase controls respect %s eligibility', scenario => {
+  connection.gameState = { ...connection.gameState, phase: 'RESOLVING_SPACE', availableActions: ['PASS_PROPERTY'],
+    pendingPurchase: { id: 'decision-1', userId: host.userId, spaceId: 'baltic-avenue', spaceIndex: 3, price: 60 } };
+  if (scenario === 'observer') connection.currentUserId = guest.userId;
+  if (scenario === 'offline') connection.isConnected = false;
+  if (scenario === 'syncing') connection.isGameSynchronized = false;
+  render(<TurnPanel connection={connection} />);
+  if (scenario === 'observer') {
+    expect(screen.queryByRole('button', { name: 'Buy Property' })).not.toBeInTheDocument();
+    expect(screen.getByText('Waiting for Alex · Seat 1 to decide.')).toBeInTheDocument();
+  } else {
+    expect(screen.getByRole('button', { name: 'Buy Property' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pass' })).toHaveProperty('disabled', scenario !== 'insufficient');
+  }
+});

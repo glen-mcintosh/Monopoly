@@ -28,3 +28,12 @@ test('live player details use server balance, connectivity and active identity',
   expect(screen.getByText('Disconnected · Active turn')).toBeInTheDocument();
   expect(screen.getByText('Connected')).toBeInTheDocument(); expect(screen.getByText('Jail')).toBeInTheDocument();
 });
+test('lists owned properties by generated identity even when display names match', () => {
+  render(<GameProvider authoritativePlayers={[
+    { id: 1, userId: 'a', displayName: 'Alex', color: '#2196f3', position: 3, balance: 1440 },
+    { id: 2, userId: 'b', displayName: 'Alex', color: '#ff0000', position: 5, balance: 1300 },
+  ]}><PlayerLegend showLiveDetails ownership={{ 'baltic-avenue': 'a', 'b-o-railroad': 'b' }} /></GameProvider>);
+  const lists=[screen.getByLabelText('Alex · Seat 1 owned properties'), screen.getByLabelText('Alex · Seat 2 owned properties')];
+  expect(lists[0]).toHaveTextContent('Baltic Avenue');expect(lists[0]).not.toHaveTextContent('B. & O. Railroad');
+  expect(lists[1]).toHaveTextContent('B. & O. Railroad');
+});

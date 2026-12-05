@@ -25,7 +25,12 @@ public class OrdinaryLandingTest {
     private void roll(GameSession game) {
         var s = state(game); game.rollDice(s.gameId(), s.turnNumber(), s.activePlayerId(), s.revision());
     }
+    private void pass(GameSession game) {
+        var s = state(game); var decision = s.pendingPurchase();
+        if (decision != null) game.decidePurchase(s.gameId(), s.turnNumber(), s.activePlayerId(), s.revision(), decision.id(), decision.spaceId(), false);
+    }
     private void end(GameSession game) {
+        pass(game);
         var s = state(game); game.endTurn(s.gameId(), s.turnNumber(), s.activePlayerId(), s.revision());
     }
     private GameSession approachGo(int balance, DiceSource.Roll finalRoll) throws Exception {
@@ -98,7 +103,7 @@ public class OrdinaryLandingTest {
         game.reset(); assertNull(state(game).pendingObligation()); assertNull(state(game).lastLanding());
     }
     @Test public void doublesStillAllowEndTurnInsteadOfAnotherRollInThisRuleset() throws Exception {
-        GameSession game = game(1500, () -> new DiceSource.Roll(3, 3)); roll(game);
+        GameSession game = game(1500, () -> new DiceSource.Roll(3, 3)); roll(game); pass(game);
         assertEquals(GameSession.Phase.AWAITING_END_TURN, state(game).phase());
         assertEquals(List.of(GameSession.Action.END_TURN), state(game).availableActions()); end(game); assertEquals("b", state(game).activePlayerId());
     }
@@ -108,7 +113,7 @@ public class OrdinaryLandingTest {
             List<GameSession.Profile> roster = new ArrayList<>();
             for (int i = 1; i <= count; i++) roster.add(new GameSession.Profile("p" + i, "Alex", "color" + i, i));
             game.start("p1", roster);
-            for (int turn = 0; turn < count * 4; turn++) { roll(game); assertEquals(GameSession.Phase.AWAITING_END_TURN, state(game).phase()); end(game); }
+            for (int turn = 0; turn < count * 4; turn++) { roll(game); pass(game); assertEquals(GameSession.Phase.AWAITING_END_TURN, state(game).phase()); end(game); }
             assertEquals("p1", state(game).activePlayerId()); assertEquals(count * 4 + 1, state(game).turnNumber());
             for (var player : state(game).players()) { assertEquals(8, player.position()); assertEquals(1700, player.balance()); }
         }

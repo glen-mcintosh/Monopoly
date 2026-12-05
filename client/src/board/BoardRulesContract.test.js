@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { ownableSpaces } from './ownership';
 import { boardConfig } from './BoardConfig';
 
 const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname,
@@ -19,4 +20,12 @@ test('all displayed board facts match the server-owned rules catalog', () => {
     if (tile.type === 'property') { expect(rules.baseRent).toBe(tile.rent[0]); expect(rules.colorGroup).toBe(groups[tile.bannerColor]); }
     if (tile.type === 'tax') expect(rules.taxAmount).toBe(tile.price);
   });
+});
+
+test('ownership labels preserve every canonical ownable space ID and board index', () => {
+  const ownable = catalog.spaces.filter(space => space.purchasePrice != null);
+  expect(Object.keys(ownableSpaces)).toHaveLength(ownable.length);
+  for (const space of ownable) {
+    expect(ownableSpaces[space.id]).toMatchObject({ name: space.name, index: space.index, price: space.purchasePrice });
+  }
 });

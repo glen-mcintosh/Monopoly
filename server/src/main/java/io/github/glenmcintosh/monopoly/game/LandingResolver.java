@@ -5,7 +5,7 @@ import java.util.UUID;
 /** Server-owned landing policy, independent of client animation and socket commands. */
 @FunctionalInterface
 public interface LandingResolver {
-    enum Kind { NEUTRAL, TAX_PAID, PAYMENT_PENDING, CARDS_DEFERRED, PURCHASES_DEFERRED, JAIL_DEFERRED }
+    enum Kind { PURCHASE_PENDING, PROPERTY_OWNED, PURCHASED, PASSED, NEUTRAL, TAX_PAID, PAYMENT_PENDING, CARDS_DEFERRED, PURCHASES_DEFERRED, JAIL_DEFERRED }
     record Landing(String gameId, long turnNumber, String userId, String spaceId, int spaceIndex,
                    Kind kind, int salaryAwarded, int taxPaid, int balanceBefore, int balanceAfter) {}
     record Obligation(String id, String debtorUserId, String creditorType, String creditorUserId,

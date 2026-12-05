@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 const MAX_ATTEMPTS = 3;
 const LIFETIME = 60000;
-const recoverCodes = new Set(['STALE_STATE', 'STALE_TURN', 'WRONG_GAME', 'GAME_NOT_STARTED', 'IDENTITY_MISMATCH', 'NOT_JOINED', 'PLAYER_DISCONNECTED', 'REQUEST_ID_REUSED']);
+const recoverCodes = new Set(['STALE_STATE', 'STALE_TURN', 'WRONG_GAME', 'GAME_NOT_STARTED', 'IDENTITY_MISMATCH', 'NOT_JOINED', 'PLAYER_DISCONNECTED', 'REQUEST_ID_REUSED', 'STALE_DECISION']);
 const advice = {
   NOT_YOUR_TURN: 'Wait for your turn.', STALE_STATE: 'Synchronize, then choose a new action.',
   STALE_TURN: 'Synchronize, then choose a new action.', WRONG_GAME: 'Synchronize the current game.',
@@ -11,6 +11,7 @@ const advice = {
   NOT_JOINED: 'Reconnect or join the lobby.', NOT_GAME_PLAYER: 'Only seated players can take turns.',
   INVALID_TURN_PHASE: 'Wait for a legal action from the server.', INVALID_MESSAGE: 'Reload the updated client before trying again.',
   REQUEST_ID_REUSED: 'Synchronize before choosing a new action.', DICE_UNAVAILABLE: 'Try a new roll when dice are available.',
+  STALE_DECISION: 'Use the current purchase decision.', INSUFFICIENT_FUNDS: 'You can Pass to continue.',
   PLAYER_DISCONNECTED: 'Reconnect before continuing.',
 };
 
@@ -28,7 +29,10 @@ export default function useGameCommand(connection = {}) {
   const eligible = type => isConnected && isGameSynchronized === true && !syncBlocked.current && game?.status === 'STARTED'
     && game.activePlayerId === currentUserId && game.players.some(p => p.userId === currentUserId && p.connected === true)
     && (type === 'rollDice' ? game.phase === 'AWAITING_ROLL' && game.availableActions?.includes('ROLL_DICE')
-      : type === 'endTurn' && game.phase === 'AWAITING_END_TURN' && game.availableActions?.includes('END_TURN'));
+      : type === 'endTurn' ? game.phase === 'AWAITING_END_TURN' && game.availableActions?.includes('END_TURN')
+      : ['buyProperty', 'passProperty'].includes(type) && game.phase === 'RESOLVING_SPACE'
+        && game.pendingPurchase?.userId === currentUserId
+        && game.availableActions?.includes(type === 'buyProperty' ? 'BUY_PROPERTY' : 'PASS_PROPERTY'));
 
   useEffect(() => {
     if (!subscribe) return undefined;
@@ -103,7 +107,8 @@ export default function useGameCommand(connection = {}) {
     if (current.current || !eligible(type)) return false;
     transmit({ type, serverInstanceId: game.serverInstanceId, createdAt: Date.now(), attempts: 0,
       payload: Object.freeze({ userId: currentUserId, gameId: game.gameId, turnNumber: game.turnNumber,
-        requestId: uuidv4(), expectedRevision: game.revision }) });
+        requestId: uuidv4(), expectedRevision: game.revision,
+        ...(['buyProperty', 'passProperty'].includes(type) ? { decisionId: game.pendingPurchase.id, spaceId: game.pendingPurchase.spaceId } : {}) }) });
     return true;
   };
   const canRetry = !!command && command.status === 'uncertain' && command.attempts < MAX_ATTEMPTS
