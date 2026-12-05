@@ -87,3 +87,8 @@
   .live-game-board > .game-board { width: 100%; height: auto; aspect-ratio: 1; }
 }
 @media (max-width: 360px) { .live-game { padding: 12px 8px; } }
+.command-feedback { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.command-feedback p { flex-basis: 100%; }
+.command-feedback button { min-height: 44px; padding: 6px 10px; border: 1px solid #a7bba9; border-radius: 6px; background: #edf3ec; color: #24382b; font: inherit; cursor: pointer; }
+.command-feedback button:disabled { opacity: .5; cursor: default; }
+.command-feedback button:focus-visible { outline: 3px solid #24382b; outline-offset: 2px; }

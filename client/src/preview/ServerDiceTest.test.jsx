@@ -7,8 +7,8 @@ import { useOptionalWebSocket } from '../WebSocketProvider';
 jest.mock('uuid', () => ({ v4: () => 'request-1' }));
 jest.mock('../WebSocketProvider', () => ({ useOptionalWebSocket: jest.fn() }));
 const players = [
-  { userId: 'host', displayName: 'Alice', number: 1 },
-  { userId: 'guest', displayName: 'Bob', number: 2 },
+  { userId: 'host', displayName: 'Alice', number: 1, connected: true },
+  { userId: 'guest', displayName: 'Bob', number: 2, connected: true },
 ];
 const waiting = { status: 'WAITING', gameId: null, players: [], hostUserId: 'host', lastRoll: null };
 const started = { status: 'STARTED', gameId: 'game-1', players, hostUserId: 'host', activePlayerId: 'host',
@@ -17,7 +17,7 @@ const result = { userId: 'host', gameId: 'game-1', turnNumber: 1, die1: 2, die2:
 let connection, listeners;
 beforeEach(() => {
   listeners = new Map();
-  connection = { isConnected: true, currentUserId: 'host', players, gameState: started,
+  connection = { isGameSynchronized: true, isConnected: true, currentUserId: 'host', players, gameState: started,
     sendMessage: jest.fn(() => true), subscribe: jest.fn((type, callback) => { listeners.set(type, callback); return () => listeners.delete(type); }) };
   useOptionalWebSocket.mockImplementation(() => connection);
 });
@@ -55,6 +55,7 @@ test('rolls through the server and displays dice, total, and the authoritative d
   expect(connection.sendMessage).toHaveBeenCalledTimes(1);
   expect(connection.sendMessage).toHaveBeenCalledWith('rollDice', { userId: 'host', gameId: 'game-1', turnNumber: 1, requestId: 'request-1', expectedRevision: 1 });
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
+  act(() => listeners.get('commandResult')({ requestId: 'request-1', requestType: 'rollDice', gameId: 'game-1', userId: 'host', turnNumber: 1, status: 'ACCEPTED', appliedRevision: 2 }));
   update(view, { gameState: { ...started, phase: 'RESOLVING_SPACE', revision: 2, availableActions: [], lastRoll: result } });
   const output = screen.getByRole('status', { name: 'Server dice result' });
   expect(output).toHaveTextContent('Alice rolled'); expect(output).toHaveTextContent('2 + 5 = 7'); expect(output).toHaveTextContent('GO → Chance');
@@ -79,20 +80,22 @@ test('reports the matching server error and permits retry without accepting unre
   error({ requestType: 'rollDice', requestId: 'another-request', message: 'Other action' });
   error({ requestType: 'updateProfile', message: 'Unrelated' }); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
-  error({ requestType: 'rollDice', message: 'Dice are unavailable.' });
+  error({ requestType: 'rollDice', requestId: 'request-1', code: 'DICE_UNAVAILABLE', message: 'Dice are unavailable.' });
   expect(screen.getByRole('alert')).toHaveTextContent('Dice are unavailable.'); expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeEnabled();
 });
 
-test('a failed send does not leave the control pending', () => {
+test('a failed send preserves the request for safe recovery', () => {
   connection.sendMessage.mockReturnValue(false); setup(); fireEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Unable to send'); expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeEnabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Unable to send'); expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Retry action' })).toBeDisabled();
 });
 
-test('timeouts release pending state and unmount cleans up subscriptions and timers', () => {
+test('timeouts preserve recovery and unmount cleans up subscriptions and timers', () => {
   jest.useFakeTimers(); const view = setup(); fireEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
-  act(() => jest.advanceTimersByTime(10000)); expect(screen.getByRole('alert')).toHaveTextContent('No server confirmation');
-  expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Roll test dice' })); view.unmount();
+  act(() => jest.advanceTimersByTime(10000)); expect(screen.getByRole('alert')).toHaveTextContent('No action confirmation');
+  expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Retry action' })).toBeDisabled();
+  view.unmount();
   expect(listeners.size).toBe(0); expect(jest.getTimerCount()).toBe(0);
 });
 

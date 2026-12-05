@@ -150,7 +150,7 @@ test('the preview dice control uses cached server state and leaves local board p
     { userId: 'user-87654321', displayName: 'Bob', color: '#4caf50', number: 2 },
   ];
   receive('lobbyStatus', { userId: 'user-12345678' }); receive('lobbyProfiles', profiles);
-  const state = { gameId: 'game-1', status: 'STARTED', players: profiles.map(player => ({ ...player, position: 0 })), hostUserId: 'user-12345678',
+  const state = { gameId: 'game-1', status: 'STARTED', players: profiles.map(player => ({ ...player, position: 0, connected: true })), hostUserId: 'user-12345678',
     activePlayerId: 'user-12345678', phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'], turnNumber: 1, revision: 1, lastRoll: null,
     serverInstanceId: 'server-1', stateVersion: 1, lobbyGeneration: 1, lobbyPlayers: profiles };
   receive('gameState', state);
@@ -159,6 +159,7 @@ test('the preview dice control uses cached server state and leaves local board p
   view.rerender(<WebSocketProvider url="ws://test"><Game /></WebSocketProvider>);
   userEvent.click(screen.getByRole('button', { name: 'Roll test dice' }));
   expect(sockets[0].send).toHaveBeenLastCalledWith(JSON.stringify({ type: 'rollDice', payload: { userId: 'user-12345678', gameId: 'game-1', turnNumber: 1, requestId: '12345678-0000-0000-0000-000000000000', expectedRevision: 1 } }));
+  receive('commandResult', { requestId: '12345678-0000-0000-0000-000000000000', requestType: 'rollDice', userId: 'user-12345678', gameId: state.gameId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: 2 });
   receive('gameState', { ...state, phase: 'RESOLVING_SPACE', availableActions: [], revision: 2, stateVersion: 2,
     lastRoll: { gameId: 'game-1', userId: 'user-12345678', turnNumber: 1, die1: 2, die2: 5, total: 7, origin: 0, destination: 7 } });
   expect(screen.getByRole('status', { name: 'Server dice result' })).toHaveTextContent('2 + 5 = 7');
@@ -294,11 +295,13 @@ test('the live screen sends legal turn actions and follows authoritative end-tur
     turnNumber: 1, expectedRevision: 1, requestId: '12345678-0000-0000-0000-000000000000' } });
   const resolved = { ...initial, stateVersion: 2, revision: 2, phase: 'AWAITING_END_TURN', availableActions: ['END_TURN'],
     lastRoll: { userId: 'user-12345678', turnNumber: 1 } };
+  acceptCommand('rollDice', initial, 2);
   receiveRecovery(0, 'gameState', resolved);
   userEvent.click(screen.getByRole('button', { name: 'End Turn' }));
   expect(JSON.parse(sockets[0].send.mock.calls[sockets[0].send.mock.calls.length - 1][0])).toEqual({ type: 'endTurn', payload: {
     userId: 'user-12345678', gameId: initial.gameId, turnNumber: 1, expectedRevision: 2, requestId: '12345678-0000-0000-0000-000000000000' } });
   expect(screen.getByRole('button', { name: 'Ending turn…' })).toBeDisabled();
+  acceptCommand('endTurn', initial, 3);
   receiveRecovery(0, 'gameState', { ...resolved, stateVersion: 3, revision: 3, turnNumber: 2, phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'] });
   expect(screen.getByRole('heading', { name: 'Turn 2' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeEnabled();
@@ -319,6 +322,34 @@ test('a verified live roll animates the board once while dice and phase stay aut
   for (let i = 0; i < 7; i++) act(() => jest.advanceTimersByTime(140));
   expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
   receiveRecovery(0, 'gameState', { ...rolled, stateVersion: 3, revision: 3 });
+  expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+});
+
+function acceptCommand(type, state, revision) {
+  receiveRecovery(0, 'commandResult', { requestId: '12345678-0000-0000-0000-000000000000', requestType: type,
+    userId: 'user-12345678', gameId: state.gameId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: revision });
+}
+
+test('live timeout recovery resends the original request after sync and a replay receipt never moves twice', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  render(<WebSocketProvider url="ws://retry"><Lobby /></WebSocketProvider>);
+  openRecovery(0); receiveRecovery(0, 'lobbyStatus', { userId: 'user-12345678' });
+  const initial = recoveryState(); receiveRecovery(0, 'gameState', initial); finishSync(0, initial);
+  userEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
+  const original = sockets[0].send.mock.calls.map(([message]) => JSON.parse(message)).find(message => message.type === 'rollDice');
+  act(() => jest.advanceTimersByTime(10000));
+  expect(screen.getByRole('button', { name: 'Retry action' })).toBeDisabled();
+  const applied = { ...initial, revision: 2, stateVersion: 2, phase: 'RESOLVING_SPACE', availableActions: [],
+    players: initial.players.map(player => ({ ...player, position: 7 })),
+    lastRoll: { gameId: initial.gameId, turnNumber: 1, userId: 'user-12345678', die1: 2, die2: 5, total: 7, origin: 0, destination: 7, passedGo: false } };
+  finishSync(0, applied);
+  expect(screen.getByRole('button', { name: 'Retry action' })).toBeEnabled();
+  userEvent.click(screen.getByRole('button', { name: 'Retry action' }));
+  const rolls = sockets[0].send.mock.calls.map(([message]) => JSON.parse(message)).filter(message => message.type === 'rollDice');
+  expect(rolls).toEqual([original, original]);
+  acceptCommand('rollDice', initial, 2); receiveRecovery(0, 'gameState', applied);
+  expect(screen.queryByRole('button', { name: 'Retry action' })).not.toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
 });
