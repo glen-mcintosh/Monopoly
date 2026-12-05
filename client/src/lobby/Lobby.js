@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useWebSocket } from '../WebSocketProvider';
+import GameRecovery from '../gameplay/GameRecovery';
 import GameStart from './GameStart';
 import LiveGame from '../LiveGame';
 import LobbyDevTools from '../preview/LobbyDevTools';
@@ -137,6 +138,7 @@ const Lobby = () => {
           <div><p className="lobby-eyebrow">Monopoly</p><h1 id="lobby-title">The lobby</h1></div>
           <span role="status" className={`lobby-connection lobby-connection-${connectionStatus}`}><span aria-hidden="true" />{statusLabels[connectionStatus]}</span>
         </header>
+        <GameRecovery connection={connection} />
         <p className="lobby-intro">Gather your players around the board.</p>
         <div className="lobby-roster-heading"><h2>Players</h2><span role="status">{users.length} {users.length === 1 ? 'player' : 'players'}</span></div>
         {!isConnected && users.length > 0 && <p className="lobby-note">Showing the last known player list.</p>}

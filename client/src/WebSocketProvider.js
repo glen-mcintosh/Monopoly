@@ -21,6 +21,8 @@ export const WebSocketProvider = ({ url, children }) => {
   const [isGameSynchronized, setIsGameSynchronized] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [syncReason, setSyncReason] = useState(null);
+  const [gameEvent, setGameEvent] = useState(null);
+  const eventSequence = useRef(0);
   const subscribers = useRef(new Map());
 
   useEffect(() => {
@@ -75,6 +77,12 @@ export const WebSocketProvider = ({ url, children }) => {
         const previous = latest.current;
         const next = reconcileGameSnapshot(previous, snapshot, instance, authoritative);
         if (next !== previous) {
+          let event = null;
+          if (previous && previous.serverInstanceId !== next.serverInstanceId) event = 'SERVER_RESTART';
+          else if (previous && (previous.lobbyGeneration !== next.lobbyGeneration || (previous.gameId && !next.gameId))) event = 'GAME_RESET';
+          else if (previous?.gameId && next.gameId && previous.gameId !== next.gameId) event = 'GAME_CHANGED';
+          if (event) setGameEvent({ id: ++eventSequence.current, reason: event, gameId: next.gameId, previousGameId: previous.gameId });
+          else if (previous && !previous.gameId && next.gameId) setGameEvent(null);
           if (previous && previous.serverInstanceId !== next.serverInstanceId) setSyncReason('SERVER_RESTART');
           else if (previous && (previous.lobbyGeneration !== next.lobbyGeneration || (previous.gameId && !next.gameId))) setSyncReason('GAME_RESET');
           else if (previous && previous.gameId !== next.gameId) setSyncReason('GAME_CHANGED');
@@ -162,6 +170,7 @@ export const WebSocketProvider = ({ url, children }) => {
       return true;
     } catch { return false; }
   }, []);
+  const dismissGameEvent = useCallback(() => setGameEvent(null), []);
   const resyncGame = useCallback(() => syncControl.current?.() || false, []);
   const subscribe = useCallback((type, callback) => {
     if (!subscribers.current.has(type)) subscribers.current.set(type, new Set());
@@ -174,7 +183,7 @@ export const WebSocketProvider = ({ url, children }) => {
 
   return <WSContext.Provider value={{ players, hasProfileSnapshot, gameState, currentUserId,
     connectionStatus, isConnected: connectionStatus === 'connected', isGameSynchronized, syncError, syncReason,
-    resyncGame, sendMessage, subscribe }}>{children}</WSContext.Provider>;
+    resyncGame, sendMessage, subscribe, gameEvent, dismissGameEvent }}>{children}</WSContext.Provider>;
 };
 
 export const useWebSocket = () => {

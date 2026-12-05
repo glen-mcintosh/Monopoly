@@ -353,3 +353,106 @@ test('live timeout recovery resends the original request after sync and a replay
   expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
 });
+
+test('a cached live view restores full player details before mount and retains them throughout reconnect', () => {
+  const view = beginRecovery();
+  const state = recoveryState({ revision: 8, stateVersion: 8, turnNumber: 4,
+    players: [{ userId: 'user-12345678', displayName: 'Morgan', color: '#4caf50', number: 1, position: 10, isInJail: true, balance: 1325, connected: true }],
+    lastRoll: { gameId: 'game-recovery', userId: 'user-12345678', turnNumber: 3, die1: 2, die2: 5, total: 7, origin: 3, destination: 10, passedGo: false } });
+  receiveRecovery(0, 'gameState', state);
+  view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  expect(screen.getByRole('img', { name: 'Morgan: Jail' })).toHaveStyle({ color: '#4caf50' });
+  expect(screen.getByText('$1,325')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Turn 4' })).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Dice result' })).toHaveTextContent('2 + 5 = 7');
+  const oldMessage = sockets[0].onmessage;
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  expect(screen.getByRole('heading', { name: 'Game in progress' })).toBeInTheDocument();
+  expect(screen.getByText(/Showing the last confirmed game/)).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Morgan: Jail' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+  act(() => jest.advanceTimersByTime(1000));
+  expect(screen.getByRole('status', { name: 'Game recovery status' })).toHaveTextContent('Reconnecting');
+  openRecovery(1); receiveRecovery(1, 'lobbyStatus', { userId: 'user-12345678' });
+  const newer = { ...state, revision: 9, stateVersion: 9, players: state.players.map(player => ({ ...player, balance: 1250 })) };
+  receiveRecovery(1, 'gameState', newer);
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+  finishSync(1, newer);
+  expect(screen.getByRole('status', { name: 'Game recovery status' })).toHaveTextContent('Game state synchronized');
+  expect(screen.getByText('$1,250')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeEnabled();
+  act(() => oldMessage({ data: JSON.stringify({ type: 'gameState', payload: recoveryState({ stateVersion: 999 }) }) }));
+  expect(screen.getByRole('img', { name: 'Morgan: Jail' })).toBeInTheDocument();
+  expect(screen.getByText('$1,250')).toBeInTheDocument();
+  const messages = sockets.flatMap(socket => socket.send.mock.calls.map(([message]) => JSON.parse(message)));
+  expect(messages.some(message => message.type === 'joinLobby')).toBe(false);
+});
+
+test('reset leaves the live view with an explicit dismissible session notice and no stale action', () => {
+  localStorage.setItem('monopoly.playerId', 'user-12345678');
+  render(<WebSocketProvider url="ws://reset-live"><Lobby /></WebSocketProvider>);
+  openRecovery(0); receiveRecovery(0, 'lobbyStatus', { userId: 'user-12345678' });
+  receiveRecovery(0, 'gameState', recoveryState()); finishSync(0, recoveryState());
+  userEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
+  receiveRecovery(0, 'lobbyStatus', { userId: null });
+  receiveRecovery(0, 'gameState', recoveryState({ stateVersion: 2, lobbyGeneration: 2, status: 'WAITING', gameId: null, revision: 0, players: [], lobbyPlayers: [] }));
+  expect(screen.getByRole('heading', { name: 'The lobby' })).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Game session notice' })).toHaveTextContent('The game was reset');
+  expect(screen.queryByRole('button', { name: 'Stop waiting' })).not.toBeInTheDocument();
+  userEvent.click(screen.getByRole('button', { name: 'Dismiss session notice' }));
+  expect(screen.queryByRole('status', { name: 'Game session notice' })).not.toBeInTheDocument();
+});
+
+test('server restart explicitly explains loss of in-memory state and rejects old live frames', () => {
+  const view = beginRecovery(); view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  const oldMessage = sockets[0].onmessage;
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); jest.advanceTimersByTime(1000); });
+  openRecovery(1); receiveRecovery(1, 'lobbyStatus', { userId: null });
+  receiveRecovery(1, 'gameState', recoveryState({ serverInstanceId: 'server-b', status: 'WAITING', gameId: null, revision: 0, players: [], lobbyPlayers: [] }));
+  expect(screen.getByRole('status', { name: 'Game session notice' })).toHaveTextContent('Previous in-memory game state is unavailable');
+  act(() => oldMessage({ data: JSON.stringify({ type: 'gameState', payload: recoveryState({ stateVersion: 999 }) }) }));
+  expect(screen.queryByRole('heading', { name: 'Game in progress' })).not.toBeInTheDocument();
+});
+
+test('replacement game discards pending commands and animation, and notices survive view remount', () => {
+  const view = beginRecovery(); view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  userEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
+  const replacement = recoveryState({ gameId: 'replacement', stateVersion: 2 });
+  receiveRecovery(0, 'gameState', replacement);
+  expect(screen.getByRole('status', { name: 'Game session notice' })).toHaveTextContent('A different game is now active');
+  expect(screen.queryByRole('button', { name: 'Stop waiting' })).not.toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Alice: GO' })).toBeInTheDocument();
+  view.rerender(<WebSocketProvider url="ws://recovery"><Consumer /></WebSocketProvider>);
+  view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  expect(screen.getByRole('status', { name: 'Game session notice' })).toBeInTheDocument();
+});
+
+test('movement interrupted by socket loss snaps to server position and a timed-out resync is recoverable in the live UI', () => {
+  const view = beginRecovery(); view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  const applied = recoveryState({ revision: 2, stateVersion: 2, phase: 'RESOLVING_SPACE', availableActions: [],
+    players: recoveryState().players.map(player => ({ ...player, position: 7 })),
+    lastRoll: { gameId: 'game-recovery', userId: 'user-12345678', turnNumber: 1, die1: 2, die2: 5, total: 7, origin: 0, destination: 7, passedGo: false } });
+  receiveRecovery(0, 'gameState', applied); act(() => jest.advanceTimersByTime(140));
+  expect(screen.getByRole('img', { name: 'Alice: Mediterranean Avenue' })).toBeInTheDocument();
+  act(() => { sockets[0].readyState = 3; sockets[0].onclose(); });
+  expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
+  act(() => jest.advanceTimersByTime(1000)); openRecovery(1);
+  receiveRecovery(1, 'lobbyStatus', { userId: 'user-12345678' });
+  act(() => jest.advanceTimersByTime(10000));
+  expect(screen.getByRole('alert')).toHaveTextContent('Server synchronization timed out');
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+  userEvent.click(screen.getByRole('button', { name: 'Retry synchronization' }));
+  finishSync(1, { ...applied, revision: 3, stateVersion: 3 });
+  expect(screen.getByRole('status', { name: 'Game recovery status' })).toHaveTextContent('Game state synchronized');
+  expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a new game after reset clears the old session notice instead of claiming the reset still applies', () => {
+  const view = beginRecovery(); view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
+  receiveRecovery(0, 'gameState', recoveryState({ status: 'WAITING', gameId: null, revision: 0, stateVersion: 2, lobbyGeneration: 2, players: [], lobbyPlayers: [] }));
+  expect(screen.getByRole('status', { name: 'Game session notice' })).toHaveTextContent('The game was reset');
+  receiveRecovery(0, 'gameState', recoveryState({ gameId: 'new-game', stateVersion: 3, lobbyGeneration: 2 }));
+  expect(screen.getByRole('heading', { name: 'Game in progress' })).toBeInTheDocument();
+  expect(screen.queryByRole('status', { name: 'Game session notice' })).not.toBeInTheDocument();
+});
