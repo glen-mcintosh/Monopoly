@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "id": "FIRST_PLAYABLE_V1",
+    "startingBalance": 1500,
+    "goSalary": 200,
+    "jailReleaseFee": 50,
+    "railroadRents": [
+      25,
+      50,
+      100,
+      200
+    ],
+    "utilityMultipliers": [
+      4,
+      10
+    ],
+    "completeGroupRentMultiplier": 2
+  },
+  "spaces": [
+    {
+      "id": "go",
+      "index": 0,
+      "name": "GO",
+      "type": "GO"
+    },
+    {
+      "id": "mediterranean-avenue",
+      "index": 1,
+      "name": "Mediterranean Avenue",
+      "type": "STREET",
+      "purchasePrice": 60,
+      "baseRent": 2,
+      "colorGroup": "BROWN"
+    },
+    {
+      "id": "community-chest-02",
+      "index": 2,
+      "name": "Community Chest",
+      "type": "COMMUNITY_CHEST"
+    },
+    {
+      "id": "baltic-avenue",
+      "index": 3,
+      "name": "Baltic Avenue",
+      "type": "STREET",
+      "purchasePrice": 60,
+      "baseRent": 4,
+      "colorGroup": "BROWN"
+    },
+    {
+      "id": "income-tax",
+      "index": 4,
+      "name": "Income Tax",
+      "type": "TAX",
+      "taxAmount": 200
+    },
+    {
+      "id": "reading-railroad",
+      "index": 5,
+      "name": "Reading Railroad",
+      "type": "RAILROAD",
+      "purchasePrice": 200
+    },
+    {
+      "id": "oriental-avenue",
+      "index": 6,
+      "name": "Oriental Avenue",
+      "type": "STREET",
+      "purchasePrice": 100,
+      "baseRent": 6,
+      "colorGroup": "LIGHT_BLUE"
+    },
+    {
+      "id": "chance-07",
+      "index": 7,
+      "name": "Chance",
+      "type": "CHANCE"
+    },
+    {
+      "id": "vermont-avenue",
+      "index": 8,
+      "name": "Vermont Avenue",
+      "type": "STREET",
+      "purchasePrice": 100,
+      "baseRent": 6,
+      "colorGroup": "LIGHT_BLUE"
+    },
+    {
+      "id": "connecticut-avenue",
+      "index": 9,
+      "name": "Connecticut Avenue",
+      "type": "STREET",
+      "purchasePrice": 120,
+      "baseRent": 8,
+      "colorGroup": "LIGHT_BLUE"
+    },
+    {
+      "id": "just-visiting",
+      "index": 10,
+      "name": "Just Visiting",
+      "type": "JAIL"
+    },
+    {
+      "id": "st-charles-place",
+      "index": 11,
+      "name": "St. Charles Place",
+      "type": "STREET",
+      "purchasePrice": 140,
+      "baseRent": 10,
+      "colorGroup": "PINK"
+    },
+    {
+      "id": "electric-company",
+      "index": 12,
+      "name": "Electric Company",
+      "type": "UTILITY",
+      "purchasePrice": 150
+    },
+    {
+      "id": "states-avenue",
+      "index": 13,
+      "name": "States Avenue",
+      "type": "STREET",
+      "purchasePrice": 140,
+      "baseRent": 10,
+      "colorGroup": "PINK"
+    },
+    {
+      "id": "virginia-avenue",
+      "index": 14,
+      "name": "Virginia Avenue",
+      "type": "STREET",
+      "purchasePrice": 160,
+      "baseRent": 12,
+      "colorGroup": "PINK"
+    },
+    {
+      "id": "pennsylvania-railroad",
+      "index": 15,
+      "name": "Pennsylvania Railroad",
+      "type": "RAILROAD",
+      "purchasePrice": 200
+    },
+    {
+      "id": "st-james-place",
+      "index": 16,
+      "name": "St. James Place",
+      "type": "STREET",
+      "purchasePrice": 180,
+      "baseRent": 14,
+      "colorGroup": "ORANGE"
+    },
+    {
+      "id": "community-chest-17",
+      "index": 17,
+      "name": "Community Chest",
+      "type": "COMMUNITY_CHEST"
+    },
+    {
+      "id": "tennessee-avenue",
+      "index": 18,
+      "name": "Tennessee Avenue",
+      "type": "STREET",
+      "purchasePrice": 180,
+      "baseRent": 14,
+      "colorGroup": "ORANGE"
+    },
+    {
+      "id": "new-york-avenue",
+      "index": 19,
+      "name": "New York Avenue",
+      "type": "STREET",
+      "purchasePrice": 200,
+      "baseRent": 16,
+      "colorGroup": "ORANGE"
+    },
+    {
+      "id": "free-parking",
+      "index": 20,
+      "name": "Free Parking",
+      "type": "FREE_PARKING"
+    },
+    {
+      "id": "kentucky-avenue",
+      "index": 21,
+      "name": "Kentucky Avenue",
+      "type": "STREET",
+      "purchasePrice": 220,
+      "baseRent": 18,
+      "colorGroup": "RED"
+    },
+    {
+      "id": "chance-22",
+      "index": 22,
+      "name": "Chance",
+      "type": "CHANCE"
+    },
+    {
+      "id": "indiana-avenue",
+      "index": 23,
+      "name": "Indiana Avenue",
+      "type": "STREET",
+      "purchasePrice": 220,
+      "baseRent": 18,
+      "colorGroup": "RED"
+    },
+    {
+      "id": "illinois-avenue",
+      "index": 24,
+      "name": "Illinois Avenue",
+      "type": "STREET",
+      "purchasePrice": 240,
+      "baseRent": 20,
+      "colorGroup": "RED"
+    },
+    {
+      "id": "b-o-railroad",
+      "index": 25,
+      "name": "B. & O. Railroad",
+      "type": "RAILROAD",
+      "purchasePrice": 200
+    },
+    {
+      "id": "atlantic-avenue",
+      "index": 26,
+      "name": "Atlantic Avenue",
+      "type": "STREET",
+      "purchasePrice": 260,
+      "baseRent": 22,
+      "colorGroup": "YELLOW"
+    },
+    {
+      "id": "ventnor-avenue",
+      "index": 27,
+      "name": "Ventnor Avenue",
+      "type": "STREET",
+      "purchasePrice": 260,
+      "baseRent": 22,
+      "colorGroup": "YELLOW"
+    },
+    {
+      "id": "water-works",
+      "index": 28,
+      "name": "Water Works",
+      "type": "UTILITY",
+      "purchasePrice": 150
+    },
+    {
+      "id": "marvin-gardens",
+      "index": 29,
+      "name": "Marvin Gardens",
+      "type": "STREET",
+      "purchasePrice": 280,
+      "baseRent": 24,
+      "colorGroup": "YELLOW"
+    },
+    {
+      "id": "go-to-jail",
+      "index": 30,
+      "name": "Go to Jail",
+      "type": "GO_TO_JAIL"
+    },
+    {
+      "id": "pacific-avenue",
+      "index": 31,
+      "name": "Pacific Avenue",
+      "type": "STREET",
+      "purchasePrice": 300,
+      "baseRent": 26,
+      "colorGroup": "GREEN"
+    },
+    {
+      "id": "north-carolina-avenue",
+      "index": 32,
+      "name": "North Carolina Avenue",
+      "type": "STREET",
+      "purchasePrice": 300,
+      "baseRent": 26,
+      "colorGroup": "GREEN"
+    },
+    {
+      "id": "community-chest-33",
+      "index": 33,
+      "name": "Community Chest",
+      "type": "COMMUNITY_CHEST"
+    },
+    {
+      "id": "pennsylvania-avenue",
+      "index": 34,
+      "name": "Pennsylvania Avenue",
+      "type": "STREET",
+      "purchasePrice": 320,
+      "baseRent": 28,
+      "colorGroup": "GREEN"
+    },
+    {
+      "id": "short-line",
+      "index": 35,
+      "name": "Short Line",
+      "type": "RAILROAD",
+      "purchasePrice": 200
+    },
+    {
+      "id": "chance-36",
+      "index": 36,
+      "name": "Chance",
+      "type": "CHANCE"
+    },
+    {
+      "id": "park-place",
+      "index": 37,
+      "name": "Park Place",
+      "type": "STREET",
+      "purchasePrice": 350,
+      "baseRent": 35,
+      "colorGroup": "DARK_BLUE"
+    },
+    {
+      "id": "luxury-tax",
+      "index": 38,
+      "name": "Luxury Tax",
+      "type": "TAX",
+      "taxAmount": 100
+    },
+    {
+      "id": "boardwalk",
+      "index": 39,
+      "name": "Boardwalk",
+      "type": "STREET",
+      "purchasePrice": 400,
+      "baseRent": 50,
+      "colorGroup": "DARK_BLUE"
+    }
+  ]
+}
