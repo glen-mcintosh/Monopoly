@@ -65,3 +65,16 @@ test('purchase decisions and ownership reject invalid context without replacing 
   expect(reconcileGameSnapshot(base,{...incoming,ownership:null})).toBe(base);
   expect(reconcileGameSnapshot(base,{...incoming,ownership:{'baltic-avenue':base.players[0].userId}})).toBe(base);
 });
+test('rent facts and player-creditor obligations restore and reject malformed money or identities', () => {
+  const before={...state,turnNumber:1,players:[{...player,userId:'a'},{...player,userId:'b'}]};
+  const rent={gameId:'game',turnNumber:1,payerUserId:'a',creditorUserId:'b',spaceId:'baltic-avenue',spaceIndex:3,
+    quote:{amount:4,rule:'STREET_BASE',ownedCount:1,multiplier:1,diceTotal:0},paid:4,creditorBalanceAfter:1504};
+  expect(isGameSnapshot({...before,lastRent:rent})).toBe(true);
+  for(const patch of [{paid:-1},{paid:2},{creditorUserId:'a'},{creditorBalanceAfter:-1},{gameId:'wrong'},{spaceIndex:5},{quote:{...rent.quote,amount:'4'}}])
+    expect(reconcileGameSnapshot(before,{...before,stateVersion:6,lastRent:{...rent,...patch}})).toBe(before);
+  const due={id:'rent-debt',debtorUserId:'a',creditorType:'PLAYER',creditorUserId:'b',reason:'RENT',spaceId:'baltic-avenue',amount:4};
+  const pending={...before,phase:'RESOLVING_SPACE',lastRent:{...rent,paid:0,creditorBalanceAfter:1500},pendingObligation:due};
+  expect(isGameSnapshot(pending)).toBe(true);
+  for(const patch of [{creditorUserId:'unknown'},{creditorUserId:'a'},{amount:-1},{reason:'TAX'}])
+    expect(isGameSnapshot({...pending,pendingObligation:{...due,...patch}})).toBe(false);
+});

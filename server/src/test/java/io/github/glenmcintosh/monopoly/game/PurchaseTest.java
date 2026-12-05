@@ -57,11 +57,11 @@ public class PurchaseTest {
         assertEquals(s,state(g));decide(g,false);assertEquals(LandingResolver.Kind.PASSED,state(g).lastLanding().kind());
         g.reset();assertTrue(state(g).ownership().isEmpty());assertNull(state(g).pendingPurchase());
     }
-    @Test public void ownedLandingsNeverRepurchaseOrChargeRentAndOwnershipPersists() throws Exception {
+    @Test public void ownedLandingsNeverRepurchaseAndSelfLandingsDoNotChargeRent() throws Exception {
         Deque<DiceSource.Roll> dice=new ArrayDeque<>(List.of(new DiceSource.Roll(1,2),new DiceSource.Roll(1,2),new DiceSource.Roll(6,6),new DiceSource.Roll(6,6),new DiceSource.Roll(6,6),new DiceSource.Roll(6,6),new DiceSource.Roll(6,6),new DiceSource.Roll(6,6),new DiceSource.Roll(2,2)));
         GameSession g=game(1500,dice::removeFirst);roll(g);decide(g,true);end(g);roll(g);
-        assertNull(state(g).pendingPurchase());assertEquals(1500,state(g).players().get(1).balance());assertEquals(LandingResolver.Kind.PROPERTY_OWNED,state(g).lastLanding().kind());end(g);
+        assertNull(state(g).pendingPurchase());assertEquals(1496,state(g).players().get(1).balance());assertEquals(LandingResolver.Kind.RENT_PAID,state(g).lastLanding().kind());end(g);
         for(int i=0;i<6;i++){roll(g);if(state(g).pendingPurchase()!=null)decide(g,false);end(g);}
-        roll(g);assertEquals(3,state(g).players().get(0).position());assertNull(state(g).pendingPurchase());assertEquals(1640,state(g).players().get(0).balance());assertEquals(Map.of("baltic-avenue","a"),state(g).ownership());
+        roll(g);assertEquals(3,state(g).players().get(0).position());assertNull(state(g).pendingPurchase());assertEquals(1644,state(g).players().get(0).balance());assertEquals(Map.of("baltic-avenue","a"),state(g).ownership());
     }
 }

@@ -24,7 +24,7 @@ Amounts, owner IDs and destination are never accepted from the client. The serve
 
 The existing bounded receipt journal fingerprints command type, turn, revision, decision ID and space ID. Exact replay returns the original accepted or rejected outcome and current snapshot. Changed semantic fields with a reused request ID produce `REQUEST_ID_REUSED`. Concurrent alternative choices cannot both commit. Purchase receipts include ownership and the remaining pending decision.
 
-Landing kinds add `PURCHASE_PENDING`, `PURCHASED`, `PASSED`, `PROPERTY_OWNED`. Already owned property offers no repurchase and currently charges no rent; #66 supplies rent. No auctions, buildings, mortgages or trading are active. Internal generic space-completion hooks cannot bypass an unresolved purchase or mandatory payment.
+Landing kinds add `PURCHASE_PENDING`, `PURCHASED`, `PASSED`, `PROPERTY_OWNED`. Already owned property offers no repurchase. [Rent](property-rent.md) now applies to owned-opponent landings; self-owned assets charge nothing. No auctions, buildings, mortgages or trading are active. Internal generic space-completion hooks cannot bypass an unresolved purchase or mandatory payment.
 
 ## Live UI and verification
 

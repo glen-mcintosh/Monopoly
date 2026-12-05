@@ -3,10 +3,12 @@ import { boardConfig } from '../board/BoardConfig';
 
 const money = value => `$${value.toLocaleString('en-US')}`;
 const explanations = {
+  RENT_PAID: 'Rent was paid automatically to the property owner.',
+  RENT_PENDING: 'There is not enough cash to pay this rent. The full payment remains pending; debt settlement arrives in the insolvency follow-up.',
   PURCHASE_PENDING: 'Choose Buy or Pass in the turn controls before ending this turn.',
   PURCHASED: 'Property purchased. Ownership and cash are confirmed by the server.',
   PASSED: 'Purchase passed. The property remains unowned; no auction is held.',
-  PROPERTY_OWNED: 'This property already has an owner. No repurchase is offered. Rent is not implemented yet.',
+  PROPERTY_OWNED: 'The landing player owns this property. No rent or repurchase is due.',
   NEUTRAL: 'No payment or decision is required on this space.',
   TAX_PAID: 'The fixed tax was paid to the bank.',
   PAYMENT_PENDING: 'There is not enough cash to pay this mandatory tax. The turn is paused; debt settlement arrives in the insolvency follow-up.',
@@ -18,6 +20,15 @@ export default function LandingResult({ game }) {
   if (game.rulesetId !== 'FIRST_PLAYABLE_V1') return null;
   const landing = game.lastLanding;
   const player = game.players.find(candidate => candidate.userId === landing?.userId);
+  const rent = game.lastRent;
+  const creditor = game.players.find(candidate => candidate.userId === rent?.creditorUserId);
+  const debtCreditor = game.players.find(candidate => candidate.userId === game.pendingObligation?.creditorUserId);
+  const owedTo = game.pendingObligation?.creditorType === 'PLAYER'
+    ? `${debtCreditor?.displayName || 'Property owner'} · Seat ${debtCreditor?.number}` : 'bank';
+  const rentRule = rent?.quote.rule === 'STREET_SET' ? `Complete color group: ${rent.quote.multiplier}× base rent`
+    : rent?.quote.rule === 'STREET_BASE' ? 'Unimproved street base rent'
+    : rent?.quote.rule === 'RAILROAD' ? `${rent.quote.ownedCount} railroad${rent.quote.ownedCount === 1 ? '' : 's'} owned`
+    : rent?.quote.rule === 'UTILITY' ? `${rent.quote.ownedCount} utilit${rent.quote.ownedCount === 1 ? 'y' : 'ies'} owned: accepted dice ${rent.quote.diceTotal} × ${rent.quote.multiplier}` : '';
   return <section className="landing-result" aria-labelledby="landing-result-title">
     <h2 id="landing-result-title">Landing result</h2>
     {landing ? <div role="status" aria-label="Landing result">
@@ -26,12 +37,17 @@ export default function LandingResult({ game }) {
       <p>{explanations[landing.kind] || 'Waiting for server resolution.'}</p>
       {landing.salaryAwarded > 0 && <p>GO salary: +{money(landing.salaryAwarded)}</p>}
       {landing.taxPaid > 0 && <p>Tax paid: −{money(landing.taxPaid)}</p>}
+      {rent && <div aria-label="Rent payment">
+        <p>{player?.displayName || 'Player'} · Seat {player?.number} → {creditor?.displayName || 'Property owner'} · Seat {creditor?.number}</p>
+        <p>{rentRule}</p><p>Rent {rent.paid > 0 ? 'paid' : 'due'}: {money(rent.quote.amount)}</p>
+        <p>Owner cash after landing: {money(rent.creditorBalanceAfter)}</p>
+      </div>}
       <p>Cash after landing: {money(landing.balanceAfter)}</p>
-      {game.pendingObligation && <p>Amount owed to bank: {money(game.pendingObligation.amount)}. End Turn is unavailable.</p>}
+      {game.pendingObligation && <p>Amount owed to {owedTo}: {money(game.pendingObligation.amount)}. End Turn is unavailable.</p>}
     </div> : <p>Roll to resolve your first landing.</p>}
     <details><summary>First playable rules</summary>
       <p>One roll per turn, including doubles. GO salary and fixed taxes apply automatically. Free Parking and Just Visiting have no effect.</p>
-      <p>Rent, card effects, Jail transfers/release and insolvency settlement are upcoming tickets. Unowned properties offer Buy or Pass. No auctions, buildings, mortgages or trading are active.</p>
+      <p>Card effects, Jail transfers/release and insolvency settlement are upcoming tickets. Unowned properties offer Buy or Pass. Owned opponent properties charge unimproved rent, with complete color groups, railroad counts and accepted utility dice applied automatically. No auctions, buildings, mortgages or trading are active.</p>
     </details>
   </section>;
 }
