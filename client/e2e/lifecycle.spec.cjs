@@ -1,0 +1,127 @@
+const { test, expect, ids } = require('./fixtures.cjs');
+const { randomUUID } = require('node:crypto');
+async function raw(page, type, payload) {
+  await page.evaluate(data => window.__sockets.findLast(socket => socket.readyState === 1).send(JSON.stringify(data)), { type, payload });
+}
+async function rejection(page, code) {
+  await expect.poll(() => page.evaluate(code => window.__received.some(m => m.type === 'lobbyError' && m.payload.code === code), code)).toBe(true);
+}
+async function phase(server, expected) { await expect.poll(async () => (await server.state()).phase).toBe(expected); }
+async function end(world, page) {
+  const turn = (await world.server.state()).turnNumber;
+  await world.server.call('/resolve', {});
+  await page.getByRole('button', { name: 'End Turn', exact: true }).click();
+  await expect.poll(async () => (await world.server.state()).turnNumber).toBe(turn + 1);
+}
+for (const count of [2, 3, 4]) {
+  test(`${count} isolated players converge through four cycles and exact/crossed GO`, async ({ world }) => {
+    await world.join(count);
+    await expect(world.clients[1].page.getByRole('button', { name: 'Start Game', exact: true })).toHaveCount(0);
+    await raw(world.clients[1].page, 'startGame', { userId: ids[1] }); await rejection(world.clients[1].page, 'NOT_HOST');
+    await world.start();
+    for (let cycle = 0; cycle < 4; cycle++) for (let index = 0; index < count; index++) {
+      const page = world.clients[index].page, exactGo = cycle === 3 && index === 0;
+      if (exactGo) await world.server.call('/dice', { die1: 2, die2: 2 });
+      await expect(page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
+      for (const client of world.clients.filter(client => client.index !== index)) await expect(client.page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeDisabled();
+      await page.getByRole('button', { name: 'Roll Dice', exact: true }).evaluate(button => { button.click(); button.click(); });
+      await phase(world.server, 'RESOLVING_SPACE');
+      for (const { page: view } of world.clients) {
+        await expect(view.getByRole('status', { name: 'Dice result' })).toContainText(exactGo ? '2 + 2 = 4' : '6 + 6 = 12');
+        await expect(view.getByRole('status', { name: 'Turn status' })).toContainText('Landing rules are not implemented');
+        if (cycle === 3) await expect(view.getByText('Crossed GO', { exact: true })).toBeVisible();
+      }
+      await end(world, page);
+    }
+    const state = await world.converge();
+    expect(state.turnNumber).toBe(count * 4 + 1); expect(state.activePlayerId).toBe(ids[0]);
+    expect(state.players.map(p => p.position)).toEqual([0, ...Array(count - 1).fill(8)]);
+    expect((await world.server.call('/state')).draws).toBe(count * 4);
+  });
+}
+test('server errors, shared-ID replay, stale-command auto recovery and reset', async ({ world }) => {
+  await world.join(2); await world.start();
+  const host = world.clients[0].page, guest = world.clients[1].page;
+  const shared = await world.clients[0].context.newPage(); await shared.goto(world.app.url + '/game');
+  world.clients.push({ context: world.clients[0].context, page: shared, index: 0 });
+  await expect(shared.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
+  await world.server.call('/fail-dice', {}); await host.getByRole('button', { name: 'Roll Dice', exact: true }).click();
+  await expect(host.getByRole('alert')).toContainText('Unable to roll dice'); expect((await world.server.call('/state')).draws).toBe(0);
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE');
+  const command = await host.evaluate(() => window.__sent.filter(m => m.type === 'rollDice').at(-1));
+  await raw(shared, command.type, command.payload);
+  await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), command.payload.requestId)).toBe(true);
+  expect((await world.server.call('/state')).draws).toBe(1);
+  const state = await world.server.state();
+  await raw(guest, 'rollDice', { userId: ids[1], gameId: state.gameId, turnNumber: state.turnNumber, expectedRevision: state.revision, requestId: randomUUID() });
+  await rejection(guest, 'NOT_YOUR_TURN'); await end(world, host);
+  const ended = await host.evaluate(() => window.__sent.filter(m => m.type === 'endTurn').at(-1));
+  await raw(shared, ended.type, ended.payload);
+  await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), ended.payload.requestId)).toBe(true);
+  await guest.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE'); await end(world, guest);
+  await world.server.call('/bump', {});
+  await expect.poll(() => host.evaluate(() => window.__received.filter(m => m.type === 'gameState').at(-1)?.payload.revision)).toBe((await world.server.state()).revision);
+  await host.evaluate(() => { window.__staleNext = true; });
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await rejection(host, 'STALE_STATE');
+  await expect(host.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
+  await expect(host.getByRole('button', { name: /synchron/i })).toHaveCount(0);
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE');
+  expect((await world.server.call('/state')).draws).toBe(3); await world.converge();
+  await world.server.call('/reset', {});
+  for (const page of [host, guest, shared]) {
+    await expect(page.getByRole('heading', { name: 'The lobby', exact: true })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Game session notice' })).toContainText('The game was reset');
+  }
+});
+test('refresh and reconnect during movement restore without replay; preview stays independent', async ({ world }) => {
+  await world.create(0, { reducedMotion: 'no-preference' }); await world.create(1); await world.start();
+  const { page, context } = world.clients[0];
+  await world.server.call('/dice', { die1: 2, die2: 5 }); await page.getByRole('button', { name: 'Roll Dice', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Dice result' })).toContainText('2 + 5 = 7');
+  await context.setOffline(true); await page.evaluate(() => window.__sockets.filter(s => s.readyState === 1).forEach(s => s.close()));
+  await expect(page.getByText(/Showing the last confirmed game/)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Alex: Chance', exact: true })).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByRole('status', { name: 'Game recovery status' })).toContainText('Game state synchronized');
+  await page.reload(); await expect(page.getByRole('img', { name: 'Alex: Chance', exact: true })).toBeVisible();
+  expect((await world.server.call('/state')).draws).toBe(1); await world.converge();
+  const preview = await context.newPage(); await preview.goto(world.app.url + '/board');
+  await preview.getByRole('spinbutton', { name: 'Alex (Player 1) spaces to move', exact: true }).fill('3');
+  await preview.getByRole('button', { name: 'Move Alex (Player 1) forward', exact: true }).click();
+  await expect(preview.getByRole('status', { name: 'Alex (Player 1) current space', exact: true })).toContainText('Baltic Avenue');
+  expect((await world.server.state()).players[0].position).toBe(7);
+  await expect(page.getByRole('img', { name: 'Alex: Chance', exact: true })).toBeVisible();
+});
+test('desktop/mobile geometry, keyboard, reduced motion and preview tile details', async ({ world }, testInfo) => {
+  await world.join(2); await world.start(); const page = world.clients[0].page;
+  const board = page.locator('.live-game-board > .game-board');
+  const desktop = await board.boundingBox(), sidebar = await page.getByRole('complementary').boundingBox();
+  expect(Math.abs(desktop.width - 810)).toBeLessThan(1); expect(Math.abs(desktop.x + desktop.width / 2 - 800)).toBeLessThan(1);
+  expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(desktop.x + 1); expect(Math.abs(desktop.y - sidebar.y)).toBeLessThan(1);
+  const roll = page.getByRole('button', { name: 'Roll Dice', exact: true }); await roll.focus(); await expect(roll).toBeFocused(); await page.keyboard.press('Enter');
+  await phase(world.server, 'RESOLVING_SPACE'); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const mobile = await board.boundingBox(); expect(Math.abs(mobile.width - mobile.height)).toBeLessThan(1);
+  await page.screenshot({ path: testInfo.outputPath('live-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1600, height: 900 }); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('live-desktop.png'), fullPage: true });
+  const preview = await world.clients[1].context.newPage(); await preview.goto(world.app.url + '/board');
+  const boardwalk = preview.getByRole('button', { name: 'View Boardwalk details', exact: true });
+  await boardwalk.scrollIntoViewIfNeeded(); await boardwalk.focus(); await preview.keyboard.press('Enter');
+  await expect(preview.getByRole('tooltip')).toHaveCount(1); await preview.keyboard.press('Escape'); await expect(preview.getByRole('tooltip')).toHaveCount(0);
+  await preview.setViewportSize({ width: 390, height: 844 });
+  const mediterranean = preview.getByRole('button', { name: 'View Mediterranean Avenue details', exact: true });
+  await mediterranean.scrollIntoViewIfNeeded(); await mediterranean.focus(); await preview.keyboard.press('Enter');
+  await expect(preview.getByRole('tooltip')).toBeVisible();
+  const card = await preview.getByRole('tooltip').boundingBox(); expect(card.x).toBeGreaterThanOrEqual(0); expect(card.x + card.width).toBeLessThanOrEqual(390);
+});
+
+test('trusted fixture controls reject unauthenticated calls and never ship in the production JAR', async ({ world }) => {
+  const unauthorized = await fetch(world.server.controlUrl + '/resolve', { method: 'POST' });
+  expect(unauthorized.status).toBe(403);
+  const { spawnSync } = require('node:child_process');
+  const path = require('node:path');
+  const jar = spawnSync('jar', ['tf', path.resolve(__dirname, '../../server/target/server-1.0-SNAPSHOT.jar')], { encoding: 'utf8' });
+  expect(jar.status).toBe(0); expect(jar.stdout).not.toContain('BrowserFixtureServer');
+});
