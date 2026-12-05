@@ -25,6 +25,7 @@ test('keyboard roll sends exact generated identity/context once and waits for ma
   expect(connection.sendMessage).toHaveBeenCalledWith('rollDice', { userId: host.userId, gameId: 'game-42', turnNumber: 1, expectedRevision: 1, requestId: 'request-42' });
   update(view, { revision: 2 }); // Profile/connectivity revision is not action confirmation.
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
+  emit('commandResult', { requestId: 'request-42', requestType: 'rollDice', gameId: 'game-42', userId: host.userId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: 3 });
   update(view, { revision: 3, phase: 'RESOLVING_SPACE', availableActions: [], lastRoll: { userId: host.userId, turnNumber: 1 } });
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
   expect(screen.getByRole('status')).toHaveTextContent('Landing rules are not implemented');
@@ -35,7 +36,7 @@ test('end turn waits for snapshot, follows guest, then server wraparound returns
   const view = render(<TurnPanel connection={connection} />);
   fireEvent.click(screen.getByRole('button', { name: 'End Turn' }));
   expect(connection.sendMessage).toHaveBeenCalledWith('endTurn', expect.objectContaining({ userId: host.userId, gameId: 'game-42', turnNumber: 1, expectedRevision: 1 }));
-  emit('commandResult', { requestId: 'request-42', requestType: 'endTurn', gameId: 'game-42', userId: host.userId, status: 'ACCEPTED', appliedRevision: 2 });
+  emit('commandResult', { requestId: 'request-42', requestType: 'endTurn', gameId: 'game-42', userId: host.userId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: 2 });
   expect(screen.getByRole('button', { name: 'Ending turn…' })).toBeDisabled();
   update(view, { revision: 2, turnNumber: 2, activePlayerId: guest.userId, phase: 'AWAITING_ROLL', availableActions: ['ROLL_DICE'] });
   expect(screen.getByText('Active player: Alex · Seat 2')).toBeInTheDocument();
@@ -62,7 +63,9 @@ test('errors are correlated and an unsent command or rejection permits another a
   connection.sendMessage.mockReturnValueOnce(false);
   fireEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Unable to send');
-  fireEvent.click(screen.getByRole('button', { name: 'Roll Dice' }));
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+  emit('gameSync', {});
+  fireEvent.click(screen.getByRole('button', { name: 'Retry action' }));
   emit('lobbyError', { requestId: 'other', requestType: 'rollDice', message: 'Unrelated' });
   expect(screen.getByRole('button', { name: 'Rolling…' })).toBeDisabled();
   emit('lobbyError', { requestId: 'request-42', requestType: 'rollDice', message: 'Game changed.' });
