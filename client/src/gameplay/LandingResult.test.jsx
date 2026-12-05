@@ -55,3 +55,7 @@ test('pending rent names the player creditor and never claims a transfer occurre
   expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Rent due: $8');
   expect(screen.getByLabelText('Rent payment')).not.toHaveTextContent('Rent paid:');
 });
+test('a release obligation for the next player is not attached to the previous landing', () => {
+  render(<LandingResult game={{...game,pendingObligation:{reason:'JAIL_RELEASE',creditorType:'BANK',amount:50,debtorUserId:'b'}}}/>);
+  expect(screen.getByRole('status')).not.toHaveTextContent('Amount owed');
+});

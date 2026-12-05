@@ -87,3 +87,13 @@ test('game replacement cancels pending steps and unmount clears the timer', () =
   view.rerender(<Harness game={{ ...base(), gameId: 'replacement' }} />); tick(8); expect(positions()[0]).toBe(0);
   view.rerender(<Harness game={result} />); view.unmount(); expect(jest.getTimerCount()).toBe(0);
 });
+test('Go To Jail snaps to the authoritative Jail region and never animates through GO', () => {
+  const initial=base(28), result=rolled(initial,1,1);
+  result.players[0]={...result.players[0],position:10,isInJail:true};
+  result.lastLanding={kind:'SENT_TO_JAIL'};
+  const view=render(<Harness game={initial}/>);view.rerender(<Harness game={result}/>);
+  expect(positions()[0]).toBe(10);expect(jest.getTimerCount()).toBe(0);tick(40);expect(positions()[0]).toBe(10);
+  expect(screen.getByRole('status')).toHaveTextContent('Go To Jail → Jail. Direct transfer; no GO salary.');
+  expect(screen.queryByText('Crossed GO')).not.toBeInTheDocument();
+  view.unmount();render(<Harness game={result}/>);expect(positions()[0]).toBe(10);expect(jest.getTimerCount()).toBe(0);
+});

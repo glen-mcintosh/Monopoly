@@ -11,7 +11,7 @@ public final class RentFixtures {
         var players=s.players().stream().map(p->new GameSession.Player(p.userId(),p.displayName(),p.color(),p.number(),
             p.userId().equals(payer)?origin:p.position(),false,p.userId().equals(payer)?payerCash:creditorCash,p.connected())).toList();
         var seeded=new GameSession.Snapshot(s.gameId(),s.status(),s.hostUserId(),players,s.turnOrder(),payer,s.revision(),
-            GameSession.Phase.AWAITING_ROLL,s.turnNumber(),s.availableActions(),null,s.rulesetId(),null,null,ownership,null,null);
+            GameSession.Phase.AWAITING_ROLL,s.turnNumber(),s.availableActions(),null,s.rulesetId(),null,null,ownership,null,null,null);
         try { Field field=GameSession.class.getDeclaredField("state");field.setAccessible(true);field.set(game,seeded); }
         catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
     }

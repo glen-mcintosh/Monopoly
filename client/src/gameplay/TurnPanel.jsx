@@ -24,10 +24,12 @@ export default function TurnPanel({ connection }) {
     : action.needsSync ? 'Synchronize before choosing another action.'
     : pending ? 'Waiting for the server to confirm your action…'
     : game.pendingPurchase ? `${active?.displayName || 'The active player'} · Seat ${active?.number} is choosing whether to buy or pass.`
+    : game.pendingObligation?.reason === 'JAIL_RELEASE' ? 'Jail release payment is pending. Rolling and End Turn are unavailable until the debt is settled.'
     : game.pendingObligation ? 'A mandatory payment is pending. This turn cannot advance until the debt is settled.'
     : game.phase === 'RESOLVING_SPACE' ? 'Waiting for the server to resolve this landing or decision.'
     : game.phase === 'RESOLVING_MOVEMENT' ? 'Waiting for the server to finish movement.'
     : !yours ? 'Waiting for the active player.'
+    : canRoll && game.lastJail?.kind === 'RELEASED' && game.lastJail.turnNumber === game.turnNumber ? 'Your Jail release fee is paid. Take your normal roll from Just Visiting.'
     : canRoll ? 'Your turn. Roll the dice when ready.'
     : canEnd ? 'Your turn is complete. You can end your turn.' : 'Waiting for a legal action from the server.';
   return <section className="turn-panel" aria-labelledby="turn-panel-title">

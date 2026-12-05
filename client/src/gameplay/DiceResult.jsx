@@ -13,6 +13,7 @@ export default function DiceResult({ game }) {
       <p className="live-dice-faces"><span aria-hidden="true">{faces[roll.die1 - 1]} {faces[roll.die2 - 1]}</span>
         <span className="live-dice-numbers">{roll.die1} + {roll.die2} = {roll.total}</span></p>
       <p>{boardConfig[roll.origin].name} → {boardConfig[roll.destination].name}</p>
+      {game.lastLanding?.kind === 'SENT_TO_JAIL' && <p>Go To Jail → Jail. Direct transfer; no GO salary.</p>}
       {roll.passedGo && <p>Crossed GO</p>}
     </div>
     <p>Server result. The landing panel shows resolved effects and any pending decisions.</p>

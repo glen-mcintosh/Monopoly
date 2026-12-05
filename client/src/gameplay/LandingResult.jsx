@@ -3,6 +3,7 @@ import { boardConfig } from '../board/BoardConfig';
 
 const money = value => `$${value.toLocaleString('en-US')}`;
 const explanations = {
+  SENT_TO_JAIL: 'Sent directly to Jail. No GO salary is awarded for this transfer. End your turn; the release fee is resolved on your next turn.',
   RENT_PAID: 'Rent was paid automatically to the property owner.',
   RENT_PENDING: 'There is not enough cash to pay this rent. The full payment remains pending; debt settlement arrives in the insolvency follow-up.',
   PURCHASE_PENDING: 'Choose Buy or Pass in the turn controls before ending this turn.',
@@ -43,11 +44,11 @@ export default function LandingResult({ game }) {
         <p>Owner cash after landing: {money(rent.creditorBalanceAfter)}</p>
       </div>}
       <p>Cash after landing: {money(landing.balanceAfter)}</p>
-      {game.pendingObligation && <p>Amount owed to {owedTo}: {money(game.pendingObligation.amount)}. End Turn is unavailable.</p>}
+      {game.pendingObligation && game.pendingObligation.reason !== 'JAIL_RELEASE' && <p>Amount owed to {owedTo}: {money(game.pendingObligation.amount)}. End Turn is unavailable.</p>}
     </div> : <p>Roll to resolve your first landing.</p>}
     <details><summary>First playable rules</summary>
       <p>One roll per turn, including doubles. GO salary and fixed taxes apply automatically. Free Parking and Just Visiting have no effect.</p>
-      <p>Card effects, Jail transfers/release and insolvency settlement are upcoming tickets. Unowned properties offer Buy or Pass. Owned opponent properties charge unimproved rent, with complete color groups, railroad counts and accepted utility dice applied automatically. No auctions, buildings, mortgages or trading are active.</p>
+      <p>Card effects and insolvency settlement are upcoming tickets. Go To Jail sends you directly to Jail; a fixed release fee is applied on your next connected active turn. Unowned properties offer Buy or Pass. Owned opponent properties charge unimproved rent, with complete color groups, railroad counts and accepted utility dice applied automatically. No auctions, buildings, mortgages or trading are active.</p>
     </details>
   </section>;
 }
