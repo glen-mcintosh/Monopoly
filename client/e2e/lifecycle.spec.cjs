@@ -175,9 +175,40 @@ test('production purchases restore decisions, debit once, share ownership and al
   await host.reload();await expect(host.getByRole('button',{name:'End Turn',exact:true})).toBeEnabled();await end(world,host);
   await world.server.call('/dice',{die1:1,die2:2});
   await guest.getByRole('button',{name:'Roll Dice',exact:true}).click();await phase(world.server,'AWAITING_END_TURN');
-  expect((await world.server.state()).pendingPurchase).toBeNull();expect((await world.server.state()).players[1].balance).toBe(1500);await end(world,guest);
+  expect((await world.server.state()).pendingPurchase).toBeNull();expect((await world.server.state()).players[1].balance).toBe(1496);await end(world,guest);
   await world.server.call('/dice',{die1:1,die2:1});await host.getByRole('button',{name:'Roll Dice',exact:true}).click();await phase(world.server,'RESOLVING_SPACE');
   await expect(host.getByRole('group',{name:'Property purchase decision'})).toContainText('Reading Railroad');
   await host.getByRole('button',{name:'Pass',exact:true}).click();await phase(world.server,'AWAITING_END_TURN');
-  state=await world.converge();expect(state.ownership).toEqual({'baltic-avenue':ids[0]});expect(state.players[0].balance).toBe(1440);
+  state=await world.converge();expect(state.ownership).toEqual({'baltic-avenue':ids[0]});expect(state.players[0].balance).toBe(1444);
+});
+
+test('utility rent uses accepted dice and owner counts, survives replay and refresh, and converges', async ({ world }) => {
+  await world.join(2);await world.start();const host=world.clients[0].page,guest=world.clients[1].page;
+  async function roll(page,die1,die2,buy=false){
+    await world.server.call('/dice',{die1,die2});await page.getByRole('button',{name:'Roll Dice',exact:true}).click();
+    await expect.poll(async()=>(await world.server.state()).phase).not.toBe('AWAITING_ROLL');
+    if(buy){await page.getByRole('button',{name:'Buy Property',exact:true}).click();await phase(world.server,'AWAITING_END_TURN');}
+    else await pass(world,page);
+  }
+  await roll(host,6,6,true);await end(world,host);await roll(guest,6,6);
+  for(const page of [host,guest]){
+    await expect(page.getByLabel('Rent payment')).toContainText('Alex · Seat 2 → Alex · Seat 1');
+    await expect(page.getByLabel('Rent payment')).toContainText('1 utility owned: accepted dice 12 × 4');
+    await expect(page.getByLabel('Rent payment')).toContainText('Rent paid: $48');
+  }
+  const original=await guest.evaluate(()=>window.__sent.filter(m=>m.type==='rollDice').at(-1));
+  let state=await world.converge();expect(state.players.map(p=>p.balance)).toEqual([1398,1452]);
+  await guest.reload();await expect(guest.getByLabel('Rent payment')).toContainText('Rent paid: $48');
+  await raw(guest,'rollDice',original.payload);
+  await expect.poll(()=>guest.evaluate(id=>window.__received.some(m=>m.type==='commandResult'&&m.payload.requestId===id&&m.payload.replayed),original.payload.requestId)).toBe(true);
+  state=await world.converge();expect(state.players.map(p=>p.balance)).toEqual([1398,1452]);await end(world,guest);
+  await roll(host,6,6);await end(world,host);await roll(guest,1,1);await end(world,guest);
+  await roll(host,2,2,true);await end(world,host);await roll(guest,6,6);await end(world,guest);
+  await roll(host,1,1);await end(world,host);await roll(guest,1,1);
+  for(const page of [host,guest]){
+    await expect(page.getByLabel('Rent payment')).toContainText('2 utilities owned: accepted dice 2 × 10');
+    await expect(page.getByLabel('Rent payment')).toContainText('Rent paid: $20');
+  }
+  state=await world.converge();expect(state.players.map(p=>p.balance)).toEqual([1268,1432]);
+  expect(state.ownership).toEqual({'electric-company':ids[0],'water-works':ids[0]});
 });

@@ -29,3 +29,29 @@ test.each([
   render(<LandingResult game={{ ...game, lastLanding: { ...game.lastLanding, kind, taxPaid: 0 } }} />);
   expect(screen.getByRole('status')).toHaveTextContent(text);
 });
+const rentGame = {
+  ...game, players: [...game.players, { userId: 'b', displayName: 'Alex', number: 2 }],
+  lastLanding: { ...game.lastLanding, spaceId: 'baltic-avenue', spaceIndex: 3, kind: 'RENT_PAID', taxPaid: 0, balanceAfter: 1492 },
+  lastRent: { payerUserId: 'a', creditorUserId: 'b', quote: { amount: 8, rule: 'STREET_SET', ownedCount: 2, multiplier: 2, diceTotal: 0 }, paid: 8, creditorBalanceAfter: 1508 },
+};
+test('rent names payer and creditor seats and explains complete-group rent', () => {
+  render(<LandingResult game={rentGame} />);
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Alex · Seat 1 → Alex · Seat 2');
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Complete color group: 2× base rent');
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Rent paid: $8');
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Owner cash after landing: $1,508');
+});
+test.each([
+  ['RAILROAD', 4, 1, 0, '4 railroads owned'], ['UTILITY', 2, 10, 7, 'accepted dice 7 × 10'],
+  ['STREET_BASE', 1, 1, 0, 'Unimproved street base rent'],
+])('explains %s calculation from accepted state', (rule, ownedCount, multiplier, diceTotal, text) => {
+  render(<LandingResult game={{ ...rentGame, lastRent: { ...rentGame.lastRent, quote: { amount: 70, rule, ownedCount, multiplier, diceTotal } } }} />);
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent(text);
+});
+test('pending rent names the player creditor and never claims a transfer occurred', () => {
+  render(<LandingResult game={{ ...rentGame, lastLanding: { ...rentGame.lastLanding, kind: 'RENT_PENDING', balanceAfter: 3 },
+    lastRent: { ...rentGame.lastRent, paid: 0, creditorBalanceAfter: 1500 }, pendingObligation: { creditorType: 'PLAYER', creditorUserId: 'b', amount: 8 } }} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Amount owed to Alex · Seat 2: $8');
+  expect(screen.getByLabelText('Rent payment')).toHaveTextContent('Rent due: $8');
+  expect(screen.getByLabelText('Rent payment')).not.toHaveTextContent('Rent paid:');
+});
