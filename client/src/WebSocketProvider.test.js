@@ -427,7 +427,7 @@ test('replacement game discards pending commands and animation, and notices surv
   expect(screen.getByRole('status', { name: 'Game session notice' })).toBeInTheDocument();
 });
 
-test('movement interrupted by socket loss snaps to server position and a timed-out resync is recoverable in the live UI', () => {
+test('movement interrupted by socket loss snaps to server position and a timed-out resync recovers automatically in the live UI', () => {
   const view = beginRecovery(); view.rerender(<WebSocketProvider url="ws://recovery"><Lobby /></WebSocketProvider>);
   const applied = recoveryState({ revision: 2, stateVersion: 2, phase: 'RESOLVING_SPACE', availableActions: [],
     players: recoveryState().players.map(player => ({ ...player, position: 7 })),
@@ -441,7 +441,10 @@ test('movement interrupted by socket loss snaps to server position and a timed-o
   act(() => jest.advanceTimersByTime(10000));
   expect(screen.getByRole('alert')).toHaveTextContent('Server synchronization timed out');
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
-  userEvent.click(screen.getByRole('button', { name: 'Retry synchronization' }));
+  expect(screen.queryByRole('button', { name: /synchron/i })).not.toBeInTheDocument();
+  const timedOutRequest = syncRequestFor(1).payload.requestId;
+  act(() => jest.advanceTimersByTime(1000));
+  expect(syncRequestFor(1).payload.requestId).not.toBe(timedOutRequest);
   finishSync(1, { ...applied, revision: 3, stateVersion: 3 });
   expect(screen.getByRole('status', { name: 'Game recovery status' })).toHaveTextContent('Game state synchronized');
   expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
@@ -455,4 +458,44 @@ test('a new game after reset clears the old session notice instead of claiming t
   receiveRecovery(0, 'gameState', recoveryState({ gameId: 'new-game', stateVersion: 3, lobbyGeneration: 2 }));
   expect(screen.getByRole('heading', { name: 'Game in progress' })).toBeInTheDocument();
   expect(screen.queryByRole('status', { name: 'Game session notice' })).not.toBeInTheDocument();
+});
+
+test('automatic sync retries use backoff, reject late replies and stop after successful recovery', () => {
+  beginRecovery(); userEvent.click(screen.getByRole('button', { name: 'Resync' }));
+  const first = syncRequestFor(0);
+  act(() => jest.advanceTimersByTime(10000));
+  const calls = sockets[0].send.mock.calls.length;
+  act(() => jest.advanceTimersByTime(999)); expect(sockets[0].send).toHaveBeenCalledTimes(calls);
+  act(() => jest.advanceTimersByTime(1)); const second = syncRequestFor(0);
+  expect(second.payload.requestId).not.toBe(first.payload.requestId);
+  receiveRecovery(0, 'gameSync', { requestId: first.payload.requestId, userId: 'user-12345678', reason: 'CURRENT', snapshot: recoveryState() });
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('syncing');
+  act(() => jest.advanceTimersByTime(10000));
+  const count = sockets[0].send.mock.calls.length;
+  act(() => jest.advanceTimersByTime(1999)); expect(sockets[0].send).toHaveBeenCalledTimes(count);
+  act(() => jest.advanceTimersByTime(1)); expect(sockets[0].send).toHaveBeenCalledTimes(count + 1);
+  finishSync(0, recoveryState());
+  const complete = sockets[0].send.mock.calls.length;
+  act(() => jest.advanceTimersByTime(30000)); expect(sockets[0].send).toHaveBeenCalledTimes(complete);
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
+});
+
+test('sync rejection retries automatically and reset/unmount cancel queued retries', () => {
+  const view = beginRecovery(); userEvent.click(screen.getByRole('button', { name: 'Resync' }));
+  receiveRecovery(0, 'lobbyError', { requestType: 'syncGame', requestId: syncRequestFor(0).payload.requestId, message: 'Temporarily unavailable' });
+  act(() => jest.advanceTimersByTime(1000));
+  expect(screen.getByTestId('sync-error')).toBeEmptyDOMElement();
+  act(() => jest.advanceTimersByTime(10000));
+  receiveRecovery(0, 'lobbyStatus', { userId: null });
+  const count = sockets[0].send.mock.calls.length;
+  act(() => jest.advanceTimersByTime(8000)); expect(sockets[0].send).toHaveBeenCalledTimes(count);
+  view.unmount(); expect(jest.getTimerCount()).toBe(0);
+});
+
+test('failed synchronization sends recover automatically without duplicate socket retries', () => {
+  beginRecovery(); sockets[0].send.mockImplementationOnce(() => { throw new Error('send failed'); });
+  userEvent.click(screen.getByRole('button', { name: 'Resync' }));
+  expect(screen.getByTestId('sync-error')).toHaveTextContent('Retrying automatically');
+  act(() => jest.advanceTimersByTime(1000)); finishSync(0, recoveryState());
+  expect(screen.getByTestId('sync-ready')).toHaveTextContent('ready');
 });

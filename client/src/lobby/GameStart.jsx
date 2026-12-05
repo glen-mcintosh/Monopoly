@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 export default function GameStart({ connection }) {
-  const { gameState, currentUserId, isConnected, isGameSynchronized, sendMessage, subscribe, syncError, resyncGame } = connection;
+  const { gameState, currentUserId, isConnected, isGameSynchronized, sendMessage, subscribe, syncError } = connection;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -37,7 +37,7 @@ export default function GameStart({ connection }) {
     {players.some(player => !player.connected) && <p>Offline: {players.filter(player => !player.connected).map(player => player.displayName).join(', ')}</p>}
     <p role="status">{pending ? 'Waiting for the server to start the game…' : hint}</p>
     {isHost && <button className="lobby-join-button" disabled={!ready || pending} onClick={start}>{pending ? 'Starting…' : 'Start Game'}</button>}
-    {syncError && <button onClick={resyncGame}>Retry synchronization</button>}
+
     {error && <p role="alert" className="lobby-error">{error}</p>}
   </section>;
 }
