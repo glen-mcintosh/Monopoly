@@ -21,17 +21,20 @@ export const WebSocketProvider = ({ url, children }) => {
   const [isGameSynchronized, setIsGameSynchronized] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [syncReason, setSyncReason] = useState(null);
+  const [gameEvent, setGameEvent] = useState(null);
+  const eventSequence = useRef(0);
   const subscribers = useRef(new Map());
 
   useEffect(() => {
     let stopped = false;
     let retryTimer;
     let syncTimer;
+    let syncRetryTimer;
     let attempts = 0;
     const ready = value => { syncReady.current = value; setIsGameSynchronized(value); };
     const scheduleRetry = () => {
       if (stopped || retryTimer) return;
-      clearTimeout(syncTimer); syncControl.current = null;
+      clearTimeout(syncTimer); clearTimeout(syncRetryTimer); syncRetryTimer = undefined; syncControl.current = null;
       setConnectionStatus('disconnected'); membership.current = null; setCurrentUserId(null); ready(false); setSyncError('');
       retryTimer = setTimeout(() => {
         retryTimer = undefined; connect();
@@ -46,11 +49,20 @@ export const WebSocketProvider = ({ url, children }) => {
       let boundId = null;
       let pendingSync = null;
       let closed = false;
+      let syncAttempts = 0;
       try { socket = new WebSocket(url); } catch { scheduleRetry(); return; }
       ws.current = socket;
       const isCurrent = () => !stopped && !closed && ws.current === socket;
+      const scheduleSyncRetry = () => {
+        if (!isCurrent() || !boundId || syncRetryTimer) return;
+        syncRetryTimer = setTimeout(() => {
+          syncRetryTimer = undefined;
+          if (isCurrent() && boundId) requestSync();
+        }, Math.min(1000 * 2 ** Math.min(syncAttempts++, 3), 8000));
+      };
       const requestSync = (cursor = latest.current) => {
         if (!isCurrent() || socket.readyState !== WebSocket.OPEN || !boundId || pendingSync) return false;
+        clearTimeout(syncRetryTimer); syncRetryTimer = undefined;
         const requestId = `sync-${++syncSequence.current}`;
         pendingSync = { requestId, userId: boundId, baseline: latest.current };
         ready(false); setSyncError('');
@@ -59,12 +71,12 @@ export const WebSocketProvider = ({ url, children }) => {
             knownServerInstanceId: cursor?.serverInstanceId || null, knownGameId: cursor?.gameId || null,
             knownStateVersion: cursor?.stateVersion || 0, knownRevision: cursor?.revision || 0 } }));
         } catch {
-          pendingSync = null; setSyncError('Unable to synchronize with the server. Try again.'); return false;
+          pendingSync = null; setSyncError('Unable to synchronize with the server. Retrying automatically.'); scheduleSyncRetry(); return false;
         }
         clearTimeout(syncTimer);
         syncTimer = setTimeout(() => {
           if (!isCurrent()) return;
-          pendingSync = null; ready(false); setSyncError('Server synchronization timed out. Try again.');
+          pendingSync = null; ready(false); setSyncError('Server synchronization timed out. Retrying automatically.'); scheduleSyncRetry();
         }, 10000);
         return true;
       };
@@ -75,6 +87,12 @@ export const WebSocketProvider = ({ url, children }) => {
         const previous = latest.current;
         const next = reconcileGameSnapshot(previous, snapshot, instance, authoritative);
         if (next !== previous) {
+          let event = null;
+          if (previous && previous.serverInstanceId !== next.serverInstanceId) event = 'SERVER_RESTART';
+          else if (previous && (previous.lobbyGeneration !== next.lobbyGeneration || (previous.gameId && !next.gameId))) event = 'GAME_RESET';
+          else if (previous?.gameId && next.gameId && previous.gameId !== next.gameId) event = 'GAME_CHANGED';
+          if (event) setGameEvent({ id: ++eventSequence.current, reason: event, gameId: next.gameId, previousGameId: previous.gameId });
+          else if (previous && !previous.gameId && next.gameId) setGameEvent(null);
           if (previous && previous.serverInstanceId !== next.serverInstanceId) setSyncReason('SERVER_RESTART');
           else if (previous && (previous.lobbyGeneration !== next.lobbyGeneration || (previous.gameId && !next.gameId))) setSyncReason('GAME_RESET');
           else if (previous && previous.gameId !== next.gameId) setSyncReason('GAME_CHANGED');
@@ -109,7 +127,7 @@ export const WebSocketProvider = ({ url, children }) => {
             const previousId = boundId;
             boundId = typeof payload.userId === 'string' ? payload.userId : null;
             membership.current = boundId; setCurrentUserId(boundId);
-            if (!boundId) { pendingSync = null; clearTimeout(syncTimer); ready(false); }
+            if (!boundId) { pendingSync = null; clearTimeout(syncTimer); clearTimeout(syncRetryTimer); syncRetryTimer = undefined; syncAttempts = 0; ready(false); }
             else if (previousId !== boundId) requestSync(connectCursor);
           }
           if (type === 'gameState') {
@@ -123,7 +141,7 @@ export const WebSocketProvider = ({ url, children }) => {
               && payload.userId === boundId) {
             const force = payload.reason === 'CURSOR_AHEAD' && latest.current === pendingSync.baseline;
             if (accept(payload.snapshot, force)) {
-              deliverSync = true; dispatchedPayload = { ...payload, snapshot: latest.current }; pendingSync = null; clearTimeout(syncTimer); ready(true); setSyncError('');
+              deliverSync = true; dispatchedPayload = { ...payload, snapshot: latest.current }; pendingSync = null; clearTimeout(syncTimer); clearTimeout(syncRetryTimer); syncRetryTimer = undefined; syncAttempts = 0; ready(true); setSyncError('');
               if (payload.reason !== 'CURRENT') setSyncReason(payload.reason);
             }
           }
@@ -133,7 +151,7 @@ export const WebSocketProvider = ({ url, children }) => {
           if (type === 'lobbyError') {
             if (payload?.requestType === 'syncGame' && payload.requestId === pendingSync?.requestId) {
               pendingSync = null; clearTimeout(syncTimer); ready(false);
-              setSyncError(typeof payload.message === 'string' ? payload.message : 'Unable to synchronize with the server.');
+              setSyncError((typeof payload.message === 'string' ? payload.message : 'Unable to synchronize with the server.') + ' Retrying automatically.'); scheduleSyncRetry();
             } else if (['STALE_STATE', 'STALE_TURN', 'WRONG_GAME', 'GAME_NOT_STARTED'].includes(payload?.code)) requestSync();
           }
           // Subscribers cannot regress the shared state through an ignored old snapshot.
@@ -143,7 +161,7 @@ export const WebSocketProvider = ({ url, children }) => {
     };
     connect();
     return () => {
-      stopped = true; clearTimeout(retryTimer); clearTimeout(syncTimer);
+      stopped = true; clearTimeout(retryTimer); clearTimeout(syncTimer); clearTimeout(syncRetryTimer);
       syncControl.current = null; syncReady.current = false; membership.current = null;
       const socket = ws.current;
       if (socket) {
@@ -162,6 +180,7 @@ export const WebSocketProvider = ({ url, children }) => {
       return true;
     } catch { return false; }
   }, []);
+  const dismissGameEvent = useCallback(() => setGameEvent(null), []);
   const resyncGame = useCallback(() => syncControl.current?.() || false, []);
   const subscribe = useCallback((type, callback) => {
     if (!subscribers.current.has(type)) subscribers.current.set(type, new Set());
@@ -174,7 +193,7 @@ export const WebSocketProvider = ({ url, children }) => {
 
   return <WSContext.Provider value={{ players, hasProfileSnapshot, gameState, currentUserId,
     connectionStatus, isConnected: connectionStatus === 'connected', isGameSynchronized, syncError, syncReason,
-    resyncGame, sendMessage, subscribe }}>{children}</WSContext.Provider>;
+    resyncGame, sendMessage, subscribe, gameEvent, dismissGameEvent }}>{children}</WSContext.Provider>;
 };
 
 export const useWebSocket = () => {

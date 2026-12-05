@@ -7,7 +7,7 @@ export default function CommandFeedback({ action }) {
       {action.command.attempts >= 3 && <p>Retry limit reached. Stop waiting and synchronize before choosing another action.</p>}
       <button type="button" onClick={action.retry} disabled={!action.canRetry}>Retry action</button>
     </>}
-    {action.needsSync && <button type="button" onClick={action.synchronize}>Synchronize actions</button>}
+    {action.needsSync && <p>Synchronizing automatically before another action is available.</p>}
     {action.command && <button type="button" onClick={action.cancel}>Stop waiting</button>}
   </div>;
 }

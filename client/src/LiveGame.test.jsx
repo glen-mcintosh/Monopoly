@@ -31,6 +31,9 @@ test.each(['disconnected', 'syncing', 'error', 'spectator', 'landing'])('keeps %
   const sidebar = screen.getByRole('complementary');
   expect(within(sidebar).getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
   expect(within(sidebar).getByRole('button', { name: 'End Turn' })).toBeDisabled();
-  if (state === 'error') expect(within(sidebar).getByRole('button', { name: 'Retry synchronization' })).toBeInTheDocument();
+  if (state === 'error') {
+    expect(within(sidebar).getByRole('status', { name: 'Game recovery status' })).toHaveTextContent('automatically');
+    expect(within(sidebar).queryByRole('button', { name: /synchron/i })).not.toBeInTheDocument();
+  }
   if (state === 'spectator') expect(within(sidebar).getByText(/new players cannot join/)).toBeInTheDocument();
 });

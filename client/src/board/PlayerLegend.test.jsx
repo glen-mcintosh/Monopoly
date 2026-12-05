@@ -18,3 +18,13 @@ test.each([0, 39])('preserves valid board label at %p', position => {
 test('preserves the Jail label for a valid position', () => {
   show(10, true); expect(screen.getByText('Jail')).toBeInTheDocument();
 });
+
+test('live player details use server balance, connectivity and active identity', () => {
+  render(<GameProvider authoritativePlayers={[
+    { id: 1, userId: 'a', displayName: 'Alex', color: '#2196f3', position: 10, isInJail: true, balance: 1325, connected: false },
+    { id: 2, userId: 'b', displayName: 'Alex', color: '#4caf50', position: 0, balance: 1500, connected: true },
+  ]}><PlayerLegend showLiveDetails activePlayerId="a" /></GameProvider>);
+  expect(screen.getByText('$1,325')).toBeInTheDocument(); expect(screen.getByText('$1,500')).toBeInTheDocument();
+  expect(screen.getByText('Disconnected · Active turn')).toBeInTheDocument();
+  expect(screen.getByText('Connected')).toBeInTheDocument(); expect(screen.getByText('Jail')).toBeInTheDocument();
+});

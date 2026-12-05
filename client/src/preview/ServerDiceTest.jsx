@@ -73,6 +73,6 @@ export default function ServerDiceTest() {
       <p className="preview-dice-values"><span>{roll.die1}</span> + <span>{roll.die2}</span> = <strong>{roll.total}</strong></p>
       <p>{spaceName(roll.origin)} → {spaceName(roll.destination)}{roll.passedGo ? ' · Crossed GO' : ''}</p>
     </div>}
-    {c.syncError && c.resyncGame && <button type="button" onClick={c.resyncGame} disabled={!c.isConnected}>Retry server sync</button>}
+
   </section>;
 }

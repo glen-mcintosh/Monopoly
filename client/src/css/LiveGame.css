@@ -92,3 +92,7 @@
 .command-feedback button { min-height: 44px; padding: 6px 10px; border: 1px solid #a7bba9; border-radius: 6px; background: #edf3ec; color: #24382b; font: inherit; cursor: pointer; }
 .command-feedback button:disabled { opacity: .5; cursor: default; }
 .command-feedback button:focus-visible { outline: 3px solid #24382b; outline-offset: 2px; }
+.game-context-notice { padding: 8px; border: 1px solid #a7bba9; border-radius: 6px; background: #edf3ec; }
+.game-recovery [role="alert"] { color: #9b2424; }
+.game-recovery button { min-height: 44px; }
+.game-recovery button:focus-visible { outline: 3px solid #24382b; outline-offset: 2px; }

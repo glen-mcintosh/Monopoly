@@ -106,13 +106,13 @@ test('disconnects cancel pending requests and stale actions remain disabled', ()
   expect(screen.getByRole('button')).toBeDisabled(); expect(screen.getByText(/Connect to the lobby server/)).toBeInTheDocument();
 });
 
-test('recovery disables dice controls and exposes a manual sync retry without removing the cached result', () => {
+test('automatic recovery keeps dice disabled and preserves the cached result without sync buttons', () => {
   connection.gameState = { ...started, phase: 'RESOLVING_SPACE', availableActions: [], lastRoll: result };
   connection.isGameSynchronized = false; connection.syncError = 'Server synchronization timed out. Try again.';
   connection.resyncGame = jest.fn(); setup();
   expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
   expect(screen.getByRole('status', { name: 'Server dice result' })).toHaveTextContent('2 + 5 = 7');
-  fireEvent.click(screen.getByRole('button', { name: 'Retry server sync' })); expect(connection.resyncGame).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: /sync/i })).not.toBeInTheDocument();
 });
 
 test('waiting snapshots with an offline seat disable host start until the player returns', () => {

@@ -5,7 +5,7 @@ import { boardConfig } from './BoardConfig';
 import PlayerToken, { playerName } from './PlayerToken';
 import '../css/PlayerLegend.css';
 
-const PlayerLegend = () => {
+const PlayerLegend = ({ showLiveDetails = false, activePlayerId }) => {
   const { playerPositions } = useGame();
   return (
     <section className="player-legend" aria-labelledby="player-legend-title">
@@ -16,6 +16,10 @@ const PlayerLegend = () => {
             <PlayerToken player={player} className="legend-token" />
             <div><h3>{playerName(player)}</h3><p>Token {player.id}</p>
               <span>{!isBoardPosition(player.position) ? 'Position unavailable' : player.isInJail ? 'Jail' : boardConfig[player.position].name}</span>
+              {showLiveDetails && <>
+                <span>{Number.isSafeInteger(player.balance) ? `$${player.balance.toLocaleString('en-US')}` : 'Balance unavailable'}</span>
+                <span>{player.connected === false ? 'Disconnected' : 'Connected'}{player.userId === activePlayerId ? ' · Active turn' : ''}</span>
+              </>}
             </div>
           </li>
         ))}
