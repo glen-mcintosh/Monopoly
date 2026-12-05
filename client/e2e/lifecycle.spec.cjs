@@ -9,7 +9,6 @@ async function rejection(page, code) {
 async function phase(server, expected) { await expect.poll(async () => (await server.state()).phase).toBe(expected); }
 async function end(world, page) {
   const turn = (await world.server.state()).turnNumber;
-  await world.server.call('/resolve', {});
   await page.getByRole('button', { name: 'End Turn', exact: true }).click();
   await expect.poll(async () => (await world.server.state()).turnNumber).toBe(turn + 1);
 }
@@ -25,10 +24,10 @@ for (const count of [2, 3, 4]) {
       await expect(page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
       for (const client of world.clients.filter(client => client.index !== index)) await expect(client.page.getByRole('button', { name: 'Roll Dice', exact: true })).toBeDisabled();
       await page.getByRole('button', { name: 'Roll Dice', exact: true }).evaluate(button => { button.click(); button.click(); });
-      await phase(world.server, 'RESOLVING_SPACE');
+      await phase(world.server, 'AWAITING_END_TURN');
       for (const { page: view } of world.clients) {
         await expect(view.getByRole('status', { name: 'Dice result' })).toContainText(exactGo ? '2 + 2 = 4' : '6 + 6 = 12');
-        await expect(view.getByRole('status', { name: 'Turn status' })).toContainText('Landing rules are not implemented');
+        await expect(view.getByRole('status', { name: 'Landing result' })).toContainText('Cash after landing');
         if (cycle === 3) await expect(view.getByText('Crossed GO', { exact: true })).toBeVisible();
       }
       await end(world, page);
@@ -36,6 +35,7 @@ for (const count of [2, 3, 4]) {
     const state = await world.converge();
     expect(state.turnNumber).toBe(count * 4 + 1); expect(state.activePlayerId).toBe(ids[0]);
     expect(state.players.map(p => p.position)).toEqual([0, ...Array(count - 1).fill(8)]);
+    expect(state.players.map(p => p.balance)).toEqual(Array(count).fill(1700));
     expect((await world.server.call('/state')).draws).toBe(count * 4);
   });
 }
@@ -47,7 +47,7 @@ test('server errors, shared-ID replay, stale-command auto recovery and reset', a
   await expect(shared.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
   await world.server.call('/fail-dice', {}); await host.getByRole('button', { name: 'Roll Dice', exact: true }).click();
   await expect(host.getByRole('alert')).toContainText('Unable to roll dice'); expect((await world.server.call('/state')).draws).toBe(0);
-  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE');
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
   const command = await host.evaluate(() => window.__sent.filter(m => m.type === 'rollDice').at(-1));
   await raw(shared, command.type, command.payload);
   await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), command.payload.requestId)).toBe(true);
@@ -58,14 +58,14 @@ test('server errors, shared-ID replay, stale-command auto recovery and reset', a
   const ended = await host.evaluate(() => window.__sent.filter(m => m.type === 'endTurn').at(-1));
   await raw(shared, ended.type, ended.payload);
   await expect.poll(() => shared.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), ended.payload.requestId)).toBe(true);
-  await guest.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE'); await end(world, guest);
+  await guest.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN'); await end(world, guest);
   await world.server.call('/bump', {});
   await expect.poll(() => host.evaluate(() => window.__received.filter(m => m.type === 'gameState').at(-1)?.payload.revision)).toBe((await world.server.state()).revision);
   await host.evaluate(() => { window.__staleNext = true; });
   await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await rejection(host, 'STALE_STATE');
   await expect(host.getByRole('button', { name: 'Roll Dice', exact: true })).toBeEnabled();
   await expect(host.getByRole('button', { name: /synchron/i })).toHaveCount(0);
-  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'RESOLVING_SPACE');
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
   expect((await world.server.call('/state')).draws).toBe(3); await world.converge();
   await world.server.call('/reset', {});
   for (const page of [host, guest, shared]) {
@@ -99,7 +99,7 @@ test('desktop/mobile geometry, keyboard, reduced motion and preview tile details
   expect(Math.abs(desktop.width - 810)).toBeLessThan(1); expect(Math.abs(desktop.x + desktop.width / 2 - 800)).toBeLessThan(1);
   expect(sidebar.x + sidebar.width).toBeLessThanOrEqual(desktop.x + 1); expect(Math.abs(desktop.y - sidebar.y)).toBeLessThan(1);
   const roll = page.getByRole('button', { name: 'Roll Dice', exact: true }); await roll.focus(); await expect(roll).toBeFocused(); await page.keyboard.press('Enter');
-  await phase(world.server, 'RESOLVING_SPACE'); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
+  await phase(world.server, 'AWAITING_END_TURN'); await expect(page.getByRole('img', { name: 'Alex: Electric Company', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const mobile = await board.boundingBox(); expect(Math.abs(mobile.width - mobile.height)).toBeLessThan(1);
@@ -118,10 +118,28 @@ test('desktop/mobile geometry, keyboard, reduced motion and preview tile details
 });
 
 test('trusted fixture controls reject unauthenticated calls and never ship in the production JAR', async ({ world }) => {
-  const unauthorized = await fetch(world.server.controlUrl + '/resolve', { method: 'POST' });
+  const unauthorized = await fetch(world.server.controlUrl + '/dice', { method: 'POST' });
   expect(unauthorized.status).toBe(403);
   const { spawnSync } = require('node:child_process');
   const path = require('node:path');
   const jar = spawnSync('jar', ['tf', path.resolve(__dirname, '../../server/target/server-1.0-SNAPSHOT.jar')], { encoding: 'utf8' });
   expect(jar.status).toBe(0); expect(jar.stdout).not.toContain('BrowserFixtureServer');
+});
+
+test('production taxes, refresh and receipt replay preserve cash and allow the next ordinary turn', async ({ world }) => {
+  await world.join(2); await world.start(); const host = world.clients[0].page;
+  await world.server.call('/dice', { die1: 2, die2: 2 });
+  await host.getByRole('button', { name: 'Roll Dice', exact: true }).click(); await phase(world.server, 'AWAITING_END_TURN');
+  await expect(host.getByRole('status', { name: 'Landing result' })).toContainText('Tax paid: −$200');
+  await expect(host.getByRole('status', { name: 'Landing result' })).toContainText('Cash after landing: $1,300');
+  const original = await host.evaluate(() => window.__sent.filter(m => m.type === 'rollDice').at(-1));
+  await host.reload(); await expect(host.getByRole('status', { name: 'Game recovery status' })).toContainText('Game state synchronized');
+  await raw(host, original.type, original.payload);
+  await expect.poll(() => host.evaluate(id => window.__received.some(m => m.type === 'commandResult' && m.payload.requestId === id && m.payload.replayed), original.payload.requestId)).toBe(true);
+  expect((await world.server.call('/state')).draws).toBe(1); await world.converge();
+  await host.getByRole('button', { name: 'End Turn', exact: true }).click();
+  await world.clients[1].page.getByRole('button', { name: 'Roll Dice', exact: true }).click();
+  await phase(world.server, 'AWAITING_END_TURN');
+  expect((await world.server.state()).turnNumber).toBe(2);
+  await world.converge();
 });

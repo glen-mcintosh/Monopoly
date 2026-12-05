@@ -33,7 +33,7 @@ public final class BrowserFixtureServer implements AutoCloseable {
     private final LobbyService.Connection observer = message -> {};
 
     private BrowserFixtureServer() throws Exception {
-        // Test code invokes internal publication only after trusted resolver hooks.
+        // Test code invokes internal publication only for controlled metadata changes.
         // There is no additional production command or production HTTP endpoint.
         broadcast.setAccessible(true); fullSnapshot.setAccessible(true);
         ((ServerConnector) socketServer.getConnectors()[0]).setHost("127.0.0.1");
@@ -60,11 +60,6 @@ public final class BrowserFixtureServer implements AutoCloseable {
                     switch (path) {
                         case "/dice" -> dice.planned.addLast(new DiceSource.Roll(body.get("die1").getAsInt(), body.get("die2").getAsInt()));
                         case "/fail-dice" -> dice.failNext = true;
-                        case "/resolve" -> {
-                            GameSession.Snapshot state = lobby.gameState();
-                            game.resolveSpace(state.gameId(), state.turnNumber(), state.activePlayerId(), GameSession.SpaceResolution.RESOLVED);
-                            broadcast.invoke(lobby);
-                        }
                         case "/bump" -> {
                             GameSession.Player active = lobby.gameState().players().stream()
                                 .filter(p -> p.userId().equals(lobby.gameState().activePlayerId())).findFirst().orElseThrow();

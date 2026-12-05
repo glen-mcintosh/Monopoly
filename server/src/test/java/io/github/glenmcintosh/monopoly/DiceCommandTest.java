@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class DiceCommandTest {
     private final AtomicInteger calls = new AtomicInteger();
-    private final GameSession game = new GameSession(() -> { calls.incrementAndGet(); return new DiceSource.Roll(4, 6); });
+    private final GameSession game = FoundationSessions.create(() -> { calls.incrementAndGet(); return new DiceSource.Roll(4, 6); });
     private final LobbyService lobby = new LobbyService(0, false, game);
     private LobbyServiceTest.Client host, guest;
     private void send(LobbyServiceTest.Client c, String type, Object payload) {

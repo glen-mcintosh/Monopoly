@@ -28,7 +28,7 @@ test('keyboard roll sends exact generated identity/context once and waits for ma
   emit('commandResult', { requestId: 'request-42', requestType: 'rollDice', gameId: 'game-42', userId: host.userId, turnNumber: 1, status: 'ACCEPTED', appliedRevision: 3 });
   update(view, { revision: 3, phase: 'RESOLVING_SPACE', availableActions: [], lastRoll: { userId: host.userId, turnNumber: 1 } });
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
-  expect(screen.getByRole('status')).toHaveTextContent('Landing rules are not implemented');
+  expect(screen.getByRole('status')).toHaveTextContent('resolve this landing or decision');
   expect(screen.queryByRole('button', { name: /skip|resolve/i })).not.toBeInTheDocument();
 });
 test('end turn waits for snapshot, follows guest, then server wraparound returns to the host', () => {
@@ -85,4 +85,13 @@ test('movement state is server-owned and exposes no turn actions', () => {
   expect(screen.getByText('Phase: Moving')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'End Turn' })).toBeDisabled();
+});
+test('pending mandatory payment blocks both actions and explains the paused turn', () => {
+  connection.gameState = { ...connection.gameState, phase: 'RESOLVING_SPACE', availableActions: [],
+    pendingObligation: { amount: 200, debtorUserId: host.userId } };
+  render(<TurnPanel connection={connection} />);
+  expect(screen.getByRole('button', { name: 'Roll Dice' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'End Turn' })).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('mandatory payment is pending');
+  expect(connection.sendMessage).not.toHaveBeenCalled();
 });

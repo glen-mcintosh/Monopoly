@@ -7,7 +7,7 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class GameSyncTest {
-    private final GameSession game = new GameSession(() -> new DiceSource.Roll(2, 5));
+    private final GameSession game = FoundationSessions.create(() -> new DiceSource.Roll(2, 5));
     private final LobbyService lobby = new LobbyService(10000, true, game);
     private LobbyServiceTest.Client host, guest;
     private void send(LobbyServiceTest.Client client, String type, Object payload) { lobby.handle(client, new Gson().toJson(Map.of("type", type, "payload", payload))); }

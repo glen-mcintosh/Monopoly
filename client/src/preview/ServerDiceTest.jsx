@@ -50,7 +50,7 @@ function RollTestDice({ connection: c }) {
     <p role="status" aria-label="Server dice test status">{hint(c) || (action.command?.status === 'uncertain' ? 'The action outcome is unknown. Use the recovery controls below.'
       : action.needsSync ? 'Synchronize before choosing another action.'
       : action.waiting ? 'Waiting for server confirmation…'
-      : c.gameState.phase === 'RESOLVING_SPACE' ? 'Landing rules are pending. Reset the lobby to test a fresh game.'
+      : c.gameState.phase === 'RESOLVING_SPACE' ? 'This landing or payment is pending. See the live game for details.'
       : c.gameState.activePlayerId !== c.currentUserId ? `Waiting for ${active?.displayName || 'the active player'} to roll.`
       : !canRoll ? 'Rolling is unavailable in the current turn phase.' : 'Your turn. Roll dice on the server.')}</p>
     <CommandFeedback action={action} /></>;

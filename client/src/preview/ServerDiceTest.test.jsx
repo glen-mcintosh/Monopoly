@@ -60,7 +60,7 @@ test('rolls through the server and displays dice, total, and the authoritative d
   const output = screen.getByRole('status', { name: 'Server dice result' });
   expect(output).toHaveTextContent('Alice rolled'); expect(output).toHaveTextContent('2 + 5 = 7'); expect(output).toHaveTextContent('GO → Chance');
   expect(screen.getByRole('button', { name: 'Roll test dice' })).toBeDisabled();
-  expect(screen.getByText(/Landing rules are pending/)).toBeInTheDocument();
+  expect(screen.getByText(/landing or payment is pending/)).toBeInTheDocument();
 });
 
 test('shows a cached last roll immediately, including a GO crossing, and clears it after reset', () => {

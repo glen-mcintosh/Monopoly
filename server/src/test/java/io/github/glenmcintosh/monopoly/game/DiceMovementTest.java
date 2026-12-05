@@ -12,7 +12,7 @@ public class DiceMovementTest {
         public Roll roll() { calls++; return new Roll(first, second); }
     }
     private final FixedDice dice = new FixedDice();
-    private final GameSession game = new GameSession(dice);
+    private final GameSession game = FoundationSessions.create(dice);
     private GameSession.Snapshot state() { return game.snapshot(null); }
     private void start() {
         game.start("a", List.of(new GameSession.Profile("a", "Alex", "red", 1), new GameSession.Profile("b", "Alex", "blue", 2)));
@@ -91,7 +91,7 @@ public class DiceMovementTest {
     }
     @Test public void unavailableOrInvalidDiceLeaveTheEntireSnapshotUnchanged() {
         for (DiceSource source : List.<DiceSource>of(() -> null, () -> { throw new IllegalStateException(); }, () -> new DiceSource.Roll(0, 7))) {
-            GameSession faulty = new GameSession(source);
+            GameSession faulty = FoundationSessions.create(source);
             faulty.start("a", List.of(new GameSession.Profile("a", "A", "red", 1), new GameSession.Profile("b", "B", "blue", 2)));
             GameSession.Snapshot before = faulty.snapshot(null);
             assertEquals("DICE_UNAVAILABLE", assertThrows(GameSession.RuleViolation.class, () -> faulty.rollDice(before.gameId(), 1, "a")).code());
