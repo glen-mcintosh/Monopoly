@@ -4,7 +4,7 @@ Story #62 introduces a deliberately limited first playable game. Its first ticke
 
 ## Source and loading
 
-`server/src/main/resources/board/first-playable-v1.json` is packaged in the executable server JAR. `BoardCatalog.standard()` loads it once, validates it before use, and exposes immutable rules and indexed/ID-based space lookups. The current starting balance reads from this catalog; the board size remains 40. All existing gameplay behavior is otherwise unchanged: rolls still wait at `RESOLVING_SPACE` until the landing ticket is implemented.
+`server/src/main/resources/board/first-playable-v1.json` is packaged in the executable server JAR. `BoardCatalog.standard()` loads it once, validates it before use, and exposes immutable rules and indexed/ID-based space lookups. The current starting balance reads from this catalog; the board size remains 40. The [ordinary landing resolver](ordinary-landings.md) now uses these facts for GO salary and fixed taxes. Unaffordable taxes remain pending; other ordinary landings enable End Turn.
 
 Each ordered space has a stable lowercase ID, zero-based board index, display name and explicit rule type. Streets add purchase price, unimproved base rent and color group; railroads/utilities add purchase price and use shared rent tiers/multipliers; taxes add a fixed tax amount. Neutral spaces have no monetary fields. GO, Jail/Just Visiting, Free Parking and Go To Jail occupy their existing corner indices. Repeated Chance/Chest names have distinct index-suffixed IDs.
 

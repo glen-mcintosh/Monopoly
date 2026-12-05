@@ -1,5 +1,7 @@
 package io.github.glenmcintosh.monopoly;
 
+import io.github.glenmcintosh.monopoly.game.FoundationSessions;
+
 import com.google.gson.*;
 import io.github.glenmcintosh.monopoly.game.GameSession;
 import io.github.glenmcintosh.monopoly.game.DiceSource;
@@ -25,7 +27,7 @@ public class LobbyWebSocketTest {
     private final HttpClient http = HttpClient.newBuilder().executor(executor).connectTimeout(Duration.ofSeconds(3)).build();
 
     private void start(boolean dev, long grace) throws Exception {
-        start(dev, grace, new GameSession());
+        start(dev, grace, FoundationSessions.create());
     }
     private void start(boolean dev, long grace, GameSession session) throws Exception {
         game = session;
@@ -263,7 +265,7 @@ public class LobbyWebSocketTest {
         return new Gson().toJson(Map.of("type", "rollDice", "payload", CommandFixtures.fresh(Map.of("userId", userId, "gameId", gameId, "turnNumber", turn), lobby.gameState())));
     }
     @Test public void diceAndMovementBroadcastTogetherAndRefreshRetainsTheAcceptedRoll() throws Exception {
-        start(false, 0, new GameSession(() -> new DiceSource.Roll(2, 5)));
+        start(false, 0, FoundationSessions.create(() -> new DiceSource.Roll(2, 5)));
         Peer host = peer(), guest = peer();
         host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
         host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
@@ -286,7 +288,7 @@ public class LobbyWebSocketTest {
         assertEquals(result.get("players"), restored.get("players")); assertEquals(id, restored.get("gameId").getAsString());
     }
     @Test public void serverMovementWrapsAcrossGoOverSuccessiveRealSocketTurns() throws Exception {
-        start(false, 1000, new GameSession(() -> new DiceSource.Roll(6, 6)));
+        start(false, 1000, FoundationSessions.create(() -> new DiceSource.Roll(6, 6)));
         Peer host = peer(), guest = peer();
         host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
         host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
@@ -318,7 +320,7 @@ public class LobbyWebSocketTest {
     }
     @Test public void exactRollRetryOverRealSocketsReplaysWithoutMovingAgain() throws Exception {
         java.util.concurrent.atomic.AtomicInteger draws = new java.util.concurrent.atomic.AtomicInteger();
-        start(false, 0, new GameSession(() -> { draws.incrementAndGet(); return new DiceSource.Roll(2, 3); }));
+        start(false, 0, FoundationSessions.create(() -> { draws.incrementAndGet(); return new DiceSource.Roll(2, 3); }));
         Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
         host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
         Map<String, Object> command = validatedPayload("host", "same-request"); validated(host, "rollDice", command);
@@ -367,7 +369,7 @@ public class LobbyWebSocketTest {
         return peer.await("gameSync", value -> value.getAsJsonObject().get("requestId").getAsString().equals(request)).getAsJsonObject();
     }
     @Test public void fullResyncConvergesMultipleClientsAfterTheyMissBroadcasts() throws Exception {
-        start(false, 1000, new GameSession(() -> new DiceSource.Roll(2, 5)));
+        start(false, 1000, FoundationSessions.create(() -> new DiceSource.Roll(2, 5)));
         Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
         host.send("startGame", "host"); JsonObject initial = host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED")).getAsJsonObject();
         validated(host, "rollDice", validatedPayload("host", "roll-for-resync")); host.await("commandResult", v -> true);
@@ -380,7 +382,7 @@ public class LobbyWebSocketTest {
         assertTrue(a.get("stateVersion").getAsLong() > initial.get("stateVersion").getAsLong());
     }
     @Test public void refreshedClientResynchronizesTheSameGameAndUnresolvedTurn() throws Exception {
-        start(false, 0, new GameSession(() -> new DiceSource.Roll(4, 5)));
+        start(false, 0, FoundationSessions.create(() -> new DiceSource.Roll(4, 5)));
         Peer host = peer(), guest = peer(); host.send("joinLobby", "host"); host.joined("host"); guest.send("joinLobby", "guest"); guest.joined("guest");
         host.send("startGame", "host"); host.await("gameState", v -> v.getAsJsonObject().get("status").getAsString().equals("STARTED"));
         validated(host, "rollDice", validatedPayload("host", "roll-before-refresh")); host.await("commandResult", v -> true);

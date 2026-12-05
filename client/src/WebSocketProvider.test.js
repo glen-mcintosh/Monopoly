@@ -318,7 +318,7 @@ test('a verified live roll animates the board once while dice and phase stay aut
   receiveRecovery(0, 'gameState', rolled);
   expect(screen.getByRole('status', { name: 'Dice result' })).toHaveTextContent('2 + 5 = 7');
   expect(screen.getByRole('img', { name: 'Alice: GO' })).toBeInTheDocument();
-  expect(screen.getByRole('status', { name: 'Turn status' })).toHaveTextContent('Landing rules are not implemented');
+  expect(screen.getByRole('status', { name: 'Turn status' })).toHaveTextContent('resolve this landing or decision');
   for (let i = 0; i < 7; i++) act(() => jest.advanceTimersByTime(140));
   expect(screen.getByRole('img', { name: 'Alice: Chance' })).toBeInTheDocument();
   receiveRecovery(0, 'gameState', { ...rolled, stateVersion: 3, revision: 3 });

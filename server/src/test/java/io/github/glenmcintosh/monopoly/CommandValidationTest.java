@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.*;
 public class CommandValidationTest {
     private final AtomicInteger draws = new AtomicInteger();
     private final AtomicBoolean unavailable = new AtomicBoolean();
-    private final GameSession game = new GameSession(() -> {
+    private final GameSession game = FoundationSessions.create(() -> {
         draws.incrementAndGet(); if (unavailable.get()) throw new IllegalStateException(); return new DiceSource.Roll(1, 2);
     });
     private final LobbyService lobby = new LobbyService(0, true, game);

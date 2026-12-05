@@ -35,7 +35,7 @@ Those tests close attempted WebSocket connections before any real server is cont
 
 `BrowserFixtureServer` lives under `server/src/test/java` and is excluded from the executable JAR. The suite verifies that boundary. Its loopback-only control server requires an unpredictable per-process key held by the Node runner, never injected into browser pages. Tests verify unauthenticated controls are rejected. Browser instrumentation redirects the app WebSocket to the isolated fixture regardless of a developer's configured URL and records/perturbs protocol frames; the real backend still validates every command.
 
-Only this fixture injects exact dice and invokes the existing internal space resolver. It publishes resulting snapshots through test-only reflection, avoiding any new production client command or production endpoint. Explicit test controls can also request a dice-provider failure, metadata revision change and development reset. They do not implement salary, rent, cards, doubles, Jail or persistent saves. Turn-completion checks use the trusted resolver; production rolls still stop at unresolved landing rules.
+Only this fixture injects exact dice. Ordinary turns use the production landing resolver and End Turn command; there is no fixture control that completes a landing. Test-only reflection publishes metadata revisions for recovery checks. Explicit controls can request a dice-provider failure, metadata change and development reset. Production salary and taxes are checked against rendered cash, including refresh and exact receipt replay. Future purchases, rent and Jail rules remain separate tickets.
 
 ## CI and diagnostics
 

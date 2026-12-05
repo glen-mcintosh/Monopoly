@@ -15,6 +15,6 @@ export default function DiceResult({ game }) {
       <p>{boardConfig[roll.origin].name} → {boardConfig[roll.destination].name}</p>
       {roll.passedGo && <p>Crossed GO</p>}
     </div>
-    <p>Server result. Landing effects are pending server rules; salary, rent, cards, doubles and Jail effects are not applied yet.</p>
+    <p>Server result. The landing panel shows resolved effects and any pending decisions.</p>
   </section>;
 }

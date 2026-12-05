@@ -319,6 +319,8 @@ public final class LobbyService implements AutoCloseable {
             GameSession.Snapshot after = gameState();
             result.put("status", "ACCEPTED"); result.put("appliedRevision", after.revision());
             result.put("lastRoll", type.equals("rollDice") ? after.lastRoll() : null);
+            result.put("lastLanding", type.equals("rollDice") ? after.lastLanding() : null);
+            result.put("pendingObligation", after.pendingObligation());
             response = new CommandJournal.Response("commandResult", result);
         } catch (GameSession.RuleViolation violation) {
             result.put("code", violation.code()); result.put("message", violation.getMessage());

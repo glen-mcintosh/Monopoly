@@ -42,3 +42,15 @@ test.each([undefined, null, -1, 40, 1.5, '0', NaN, Infinity])('rejects position 
 test.each([0, 39])('accepts valid boundary position %p', position => {
   expect(isGameSnapshot({ ...state, players: [{ ...player, position }] })).toBe(true);
 });
+
+test('invalid landing amounts or obligation state cannot poison the accepted cache', () => {
+  const before = { ...state, turnNumber: 1, players: [player] };
+  const landing = { gameId: 'game', turnNumber: 1, userId: player.userId, spaceId: 'income-tax', spaceIndex: 4,
+    kind: 'TAX_PAID', salaryAwarded: 0, taxPaid: 200, balanceBefore: 1500, balanceAfter: 1300 };
+  expect(isGameSnapshot({ ...before, lastLanding: landing })).toBe(true);
+  for (const patch of [{ balanceAfter: -1 }, { taxPaid: '200' }, { spaceIndex: 40 }, { gameId: 'old-game' }, { userId: 'unknown' }]) {
+    const invalid = { ...before, stateVersion: 6, lastLanding: { ...landing, ...patch } };
+    expect(reconcileGameSnapshot(before, invalid, 'server')).toBe(before);
+  }
+  expect(isGameSnapshot({ ...before, pendingObligation: { id: 'due', debtorUserId: player.userId, creditorType: 'BANK', creditorUserId: null, reason: 'TAX', spaceId: 'income-tax', amount: 200 }, phase: 'AWAITING_END_TURN' })).toBe(false);
+});

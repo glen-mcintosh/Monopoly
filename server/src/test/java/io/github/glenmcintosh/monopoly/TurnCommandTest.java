@@ -1,5 +1,7 @@
 package io.github.glenmcintosh.monopoly;
 
+import io.github.glenmcintosh.monopoly.game.FoundationSessions;
+
 import com.google.gson.Gson;
 import io.github.glenmcintosh.monopoly.game.GameSession;
 import org.junit.*;
@@ -8,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class TurnCommandTest {
-    private final GameSession game = new GameSession();
+    private final GameSession game = FoundationSessions.create();
     private final LobbyService lobby = new LobbyService(0, false, game);
     private LobbyServiceTest.Client host, guest;
     private void send(LobbyServiceTest.Client c, String type, Object payload) {

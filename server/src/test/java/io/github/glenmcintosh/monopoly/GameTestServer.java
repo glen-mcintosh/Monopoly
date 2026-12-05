@@ -43,7 +43,7 @@ final class GameTestServer implements AutoCloseable {
     final URI endpoint;
 
     GameTestServer(ScriptedDice dice, boolean developmentTools) throws Exception {
-        this.dice = dice; game = new GameSession(dice); lobby = new LobbyService(5000, developmentTools, game);
+        this.dice = dice; game = FoundationSessions.create(dice); lobby = new LobbyService(5000, developmentTools, game);
         server = Server.create(0, lobby);
         try {
             server.start(); endpoint = URI.create("ws://127.0.0.1:" + ((NetworkConnector) server.getConnectors()[0]).getLocalPort() + "/");

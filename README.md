@@ -1,6 +1,6 @@
 # Monopoly
 
-A React board/UI prototype with a Java WebSocket lobby. Players can join with a generated browser-persisted identity, choose a display name, and receive an assigned color. The backend also supports initializing a game through its WebSocket API; the UI remains a preview. Board movement and Jail placement are local preview controls; game rules are not implemented yet.
+A React Monopoly board with a Java WebSocket server. Players join with a browser-persisted generated identity, choose a display name, and receive an assigned color. The live game synchronizes turns, dice, movement, GO salary and fixed taxes across players. Purchases, rent, cards, Jail rules and insolvency are upcoming work. `/board` remains a separate local preview.
 
 ## Project structure
 
@@ -78,7 +78,7 @@ The Java suite includes real WebSocket connections on ephemeral ports. The packa
 
 Build output is ignored. Manual testing guides stay local under `docs/testing/`; existing `docs/*-testing.md` files are also ignored. Automated tests and project reference documentation are committed.
 
-The [game initialization protocol](docs/game-initialization.md) describes the first Backend Foundation milestone. It exposes backend game start and snapshots; the [turn state protocol](docs/turn-state.md) adds phases and validated end-turn. The [dice and movement protocol](docs/dice-and-movement.md) adds authoritative rolls and positions. Landing rules and live-game UI synchronization remain follow-up work.
+The [game initialization protocol](docs/game-initialization.md) describes the first Backend Foundation milestone. It exposes backend game start and snapshots; the [turn state protocol](docs/turn-state.md) adds phases and validated end-turn. The [dice and movement protocol](docs/dice-and-movement.md) adds authoritative rolls and positions. Live turns, movement and ordinary landing resolution are available in the shared game.
 
 To test server dice without the browser console, join two players in separate browser profiles, open `/board` as the host, and use **Server dice test → Start server game → Roll test dice** in the preview panel. Dice and the authoritative destination are displayed there; board marker movement remains local preview state.
 
@@ -89,6 +89,8 @@ To test server dice without the browser console, join two players in separate br
 
 Backend Foundation lifecycle coverage runs through the real WebSocket transport for 2–4 clients, including turn/movement wraparound, retries, reconnects, races, and reset. See the [server automation reference](server/README.md#automated-backend-verification) for focused commands and fixture boundaries. [Backend CI](.github/workflows/backend.yml) verifies Java 17/21 and executable JAR packaging; browser/visual checks remain separate work.
 
-The lobby at `/` (also `/game`) now opens the shared game when the server confirms it has started. Only the confirmed host can start with 2–4 connected players. Refresh restores that view; unjoined visitors can view an ongoing game without taking a seat. `/board` remains the standalone local preview. Live turn controls and movement animation are follow-up frontend tickets.
+The lobby at `/` (also `/game`) now opens the shared game when the server confirms it has started. Only the confirmed host can start with 2–4 connected players. Refresh restores that view; unjoined visitors can view an ongoing game without taking a seat. `/board` remains the standalone local preview. Live turn controls and movement animation use authoritative server snapshots.
 
 The [server-owned board rules catalog](docs/board-rules-catalog.md) defines the first-playable story's validated board indices and economic facts. Its gameplay effects are implemented incrementally under #62; the catalog ticket alone does not complete landing resolution.
+
+[Ordinary landing resolution](docs/ordinary-landings.md) describes automatic GO salary, taxes, pending obligations and current gameplay limitations.

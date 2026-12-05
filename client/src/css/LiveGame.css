@@ -52,7 +52,8 @@
 .live-game-sidebar > .player-legend { margin-top: 8px; }
 .live-game-controls > .live-game-header,
 .live-game-controls > .turn-panel,
-.live-game-controls > .live-dice {
+.live-game-controls > .live-dice,
+.live-game-controls > .landing-result {
   width: 100%;
   max-width: none;
   margin: 0;

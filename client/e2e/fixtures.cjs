@@ -120,7 +120,7 @@ const test = base.extend({
           for (const player of state.players) {
             const item = page.getByRole('list', { name: 'Player legend' }).getByRole('listitem').filter({ has: page.getByText(`Token ${player.number}`, { exact: true }) });
             await expect(item.getByRole('heading', { name: player.displayName, exact: true })).toBeVisible();
-            await expect(item).toContainText('$1,500');
+            await expect(item).toContainText(`$${player.balance.toLocaleString('en-US')}`);
           }
           await expect(page.locator('.live-game-board .player-piece')).toHaveCount(state.players.length);
           for (const player of state.players) {

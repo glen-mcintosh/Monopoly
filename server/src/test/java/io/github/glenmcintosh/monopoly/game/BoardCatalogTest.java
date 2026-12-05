@@ -93,8 +93,8 @@ public class BoardCatalogTest {
         reject(root -> root.getAsJsonObject("rules").getAsJsonArray("railroadRents").set(1, new JsonPrimitive(25)));
         reject(root -> root.getAsJsonObject("rules").getAsJsonArray("utilityMultipliers").set(1, new JsonPrimitive(1.5)));
     }
-    @Test public void catalogLoadingDoesNotResolveLandingsOrChangeExistingGameRules() {
-        GameSession game = new GameSession(() -> new DiceSource.Roll(1, 2));
+    @Test public void catalogLoadingDoesNotOverrideAnExplicitlyInjectedPendingResolver() {
+        GameSession game = FoundationSessions.create(() -> new DiceSource.Roll(1, 2));
         game.start("a", List.of(new GameSession.Profile("a", "Alex", "red", 1), new GameSession.Profile("b", "Blair", "blue", 2)));
         String gameId = game.snapshot(null).gameId(); game.rollDice(gameId, 1, "a");
         assertEquals(GameSession.Phase.RESOLVING_SPACE, game.snapshot(null).phase());
