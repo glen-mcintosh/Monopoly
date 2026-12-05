@@ -4,8 +4,8 @@ import java.util.*;
 
 /** In-memory game domain, independent of JSON, sockets, and lobby connection state. */
 public final class GameSession {
-    public static final int BOARD_SIZE = 40;
-    public static final int STARTING_BALANCE = 1500;
+    public static final int BOARD_SIZE = BoardCatalog.SIZE;
+    public static final int STARTING_BALANCE = BoardCatalog.standard().rules().startingBalance();
     public enum Status { WAITING, STARTED }
     public enum Phase { AWAITING_ROLL, RESOLVING_MOVEMENT, RESOLVING_SPACE, AWAITING_END_TURN }
     public enum Action { ROLL_DICE, END_TURN }
