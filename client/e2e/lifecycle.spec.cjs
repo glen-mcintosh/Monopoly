@@ -212,3 +212,35 @@ test('utility rent uses accepted dice and owner counts, survives replay and refr
   state=await world.converge();expect(state.players.map(p=>p.balance)).toEqual([1268,1432]);
   expect(state.ownership).toEqual({'electric-company':ids[0],'water-works':ids[0]});
 });
+
+test('Go To Jail uses the Jail region, restores across refresh and releases once before a normal roll', async ({ world }) => {
+  await world.create(0,{reducedMotion:'no-preference'});await world.create(1);await world.start();
+  let host=world.clients[0].page;const guest=world.clients[1].page;
+  async function roll(page,die1,die2){await world.server.call('/dice',{die1,die2});await page.getByRole('button',{name:'Roll Dice',exact:true}).click();await pass(world,page);}
+  await roll(host,6,6);await end(world,host);await roll(guest,2,2);await end(world,guest);
+  await roll(host,6,6);await end(world,host);await roll(guest,3,3);await end(world,guest);
+  await roll(host,3,3);
+  for(const page of [host,guest]){
+    await expect(page.getByRole('img',{name:'Alex: Jail',exact:true})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Alex: Just Visiting',exact:true})).toBeVisible();
+    await expect(page.getByRole('status',{name:'Jail status'})).toContainText('Sent directly to Jail');
+    await expect(page.getByRole('status',{name:'Dice result'})).toContainText('Go To Jail → Jail');
+  }
+  let state=await world.converge();expect(state.players[0].position).toBe(10);expect(state.players[0].isInJail).toBe(true);expect(state.players[0].balance).toBe(1500);expect(state.lastLanding.salaryAwarded).toBe(0);
+  const original=await host.evaluate(()=>window.__sent.filter(m=>m.type==='rollDice').at(-1));
+  await host.reload();await expect(host.getByRole('img',{name:'Alex: Jail',exact:true})).toBeVisible();
+  const shared=await world.clients[0].context.newPage();await shared.goto(world.app.url+'/game');
+  await expect(shared.getByRole('img',{name:'Alex: Jail',exact:true})).toBeVisible();await raw(shared,'rollDice',original.payload);
+  await expect.poll(()=>shared.evaluate(id=>window.__received.some(m=>m.type==='commandResult'&&m.payload.requestId===id&&m.payload.replayed),original.payload.requestId)).toBe(true);
+  expect((await world.server.call('/state')).draws).toBe(5);await end(world,host);
+  await roll(guest,1,1);await end(world,guest);
+  const ended=await guest.evaluate(()=>window.__sent.filter(m=>m.type==='endTurn').at(-1));
+  for(const page of [host,guest,shared]){
+    await expect(page.getByRole('status',{name:'Jail status'})).toContainText('paid $50 to the bank and left Jail on Turn 7');
+    await expect(page.getByRole('img',{name:'Alex: Jail',exact:true})).toHaveCount(0);
+  }
+  state=await world.converge();expect(state.players[0].balance).toBe(1450);expect(state.players[0].position).toBe(10);expect(state.players[0].isInJail).toBe(false);expect(state.activePlayerId).toBe(ids[0]);expect(state.turnNumber).toBe(7);expect((await world.server.call('/state')).draws).toBe(6);
+  await raw(guest,'endTurn',ended.payload);await host.reload();await expect(host.getByRole('button',{name:'Roll Dice',exact:true})).toBeEnabled();
+  expect((await world.server.state()).players[0].balance).toBe(1450);await roll(host,1,1);
+  state=await world.converge();expect(state.lastRoll.origin).toBe(10);expect(state.players[0].position).toBe(12);expect(state.players[0].balance).toBe(1450);expect((await world.server.call('/state')).draws).toBe(7);
+});

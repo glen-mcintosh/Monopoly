@@ -78,3 +78,12 @@ test('rent facts and player-creditor obligations restore and reject malformed mo
   for(const patch of [{creditorUserId:'unknown'},{creditorUserId:'a'},{amount:-1},{reason:'TAX'}])
     expect(isGameSnapshot({...pending,pendingObligation:{...due,...patch}})).toBe(false);
 });
+test('Jail events and bank release obligations restore without accepting malformed fees', () => {
+  const before={...state,turnNumber:3,players:[player]};
+  const event={gameId:'game',turnNumber:3,userId:player.userId,kind:'RELEASED',feeAmount:50,feePaid:50,balanceAfter:1450};
+  expect(isGameSnapshot({...before,lastJail:event})).toBe(true);
+  for(const patch of [{feePaid:100},{feePaid:0},{feeAmount:-1},{gameId:'wrong'},{userId:'unknown'},{kind:'OTHER'}])
+    expect(reconcileGameSnapshot(before,{...before,stateVersion:6,lastJail:{...event,...patch}})).toBe(before);
+  const due={id:'release',debtorUserId:player.userId,creditorType:'BANK',creditorUserId:null,reason:'JAIL_RELEASE',spaceId:'just-visiting',amount:50};
+  expect(isGameSnapshot({...before,phase:'RESOLVING_SPACE',pendingObligation:due,lastJail:{...event,kind:'PAYMENT_PENDING',feePaid:0}})).toBe(true);
+});

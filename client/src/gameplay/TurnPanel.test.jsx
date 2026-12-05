@@ -127,3 +127,12 @@ test.each(['insufficient', 'observer', 'offline', 'syncing'])('purchase controls
     expect(screen.getByRole('button', { name: 'Pass' })).toHaveProperty('disabled', scenario !== 'insufficient');
   }
 });
+test('pending Jail release blocks actions and a confirmed release offers the normal roll', () => {
+  connection.gameState={...connection.gameState,phase:'RESOLVING_SPACE',availableActions:[],pendingObligation:{reason:'JAIL_RELEASE',amount:50}};
+  const view=render(<TurnPanel connection={connection}/>);
+  expect(screen.getByRole('status')).toHaveTextContent('Jail release payment is pending');
+  expect(screen.getByRole('button',{name:'Roll Dice'})).toBeDisabled();
+  update(view,{phase:'AWAITING_ROLL',availableActions:['ROLL_DICE'],pendingObligation:null,lastJail:{kind:'RELEASED',turnNumber:1}});
+  expect(screen.getByRole('status')).toHaveTextContent('Take your normal roll from Just Visiting');
+  expect(screen.getByRole('button',{name:'Roll Dice'})).toBeEnabled();
+});

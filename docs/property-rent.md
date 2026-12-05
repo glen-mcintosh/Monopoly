@@ -26,4 +26,4 @@ The live landing panel names payer/owner with display name and seat, shows the p
 
 Component/snapshot tests cover payment explanations, duplicate display names, player creditors and malformed state. The deterministic browser suite includes street rent plus one/two-utility rent, refresh/replay and cross-player cash/ownership convergence. See [browser coverage](browser-lifecycle.md) for commands. Manual guides remain ignored under `docs/testing/`.
 
-Buildings, mortgages, special card rent and debt negotiation remain out of scope. Jail rules and cash insolvency are subsequent story tickets.
+Buildings, mortgages, special card rent and debt negotiation remain out of scope. [Simplified Jail rules](jail-rules.md) are active; cash insolvency remains a subsequent story ticket.

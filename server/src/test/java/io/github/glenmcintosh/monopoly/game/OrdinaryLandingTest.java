@@ -53,7 +53,7 @@ public class OrdinaryLandingTest {
                 case STREET, RAILROAD, UTILITY -> LandingResolver.Kind.PURCHASES_DEFERRED;
                 case CHANCE, COMMUNITY_CHEST -> LandingResolver.Kind.CARDS_DEFERRED;
                 case TAX -> LandingResolver.Kind.TAX_PAID;
-                case GO_TO_JAIL -> LandingResolver.Kind.JAIL_DEFERRED;
+                case GO_TO_JAIL -> LandingResolver.Kind.SENT_TO_JAIL;
                 default -> LandingResolver.Kind.NEUTRAL;
             };
             assertEquals(expected, outcome.landing().kind());

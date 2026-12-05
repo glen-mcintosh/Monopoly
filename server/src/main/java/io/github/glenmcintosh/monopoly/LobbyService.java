@@ -329,6 +329,7 @@ public final class LobbyService implements AutoCloseable {
             result.put("status", "ACCEPTED"); result.put("appliedRevision", after.revision());
             result.put("lastRoll", type.equals("rollDice") ? after.lastRoll() : null);
             result.put("lastLanding", type.equals("rollDice") ? after.lastLanding() : null);
+            result.put("lastJail", after.lastJail());
             result.put("lastRent", type.equals("rollDice") ? after.lastRent() : null);
             result.put("pendingObligation", after.pendingObligation());
             result.put("pendingPurchase", after.pendingPurchase());

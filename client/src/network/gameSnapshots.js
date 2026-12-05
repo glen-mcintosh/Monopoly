@@ -4,7 +4,7 @@ import { isBoardPosition } from '../board/positions';
 const validProfile = player => player && typeof player.userId === 'string'
   && typeof player.displayName === 'string' && typeof player.color === 'string';
 
-const kinds = ['RENT_PAID', 'RENT_PENDING', 'PURCHASE_PENDING', 'PROPERTY_OWNED', 'PURCHASED', 'PASSED', 'NEUTRAL', 'TAX_PAID', 'PAYMENT_PENDING', 'CARDS_DEFERRED', 'PURCHASES_DEFERRED', 'JAIL_DEFERRED'];
+const kinds = ['SENT_TO_JAIL', 'RENT_PAID', 'RENT_PENDING', 'PURCHASE_PENDING', 'PROPERTY_OWNED', 'PURCHASED', 'PASSED', 'NEUTRAL', 'TAX_PAID', 'PAYMENT_PENDING', 'CARDS_DEFERRED', 'PURCHASES_DEFERRED', 'JAIL_DEFERRED'];
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
 const validLanding = snapshot => {
   const landing = snapshot.lastLanding;
@@ -16,7 +16,7 @@ const validLanding = snapshot => {
 };
 const validObligation = snapshot => {
   const due = snapshot.pendingObligation;
-  return due == null || (typeof due.id === 'string' && due.id.length > 0 && ((due.creditorType === 'BANK' && due.creditorUserId === null && due.reason === 'TAX')
+  return due == null || (typeof due.id === 'string' && due.id.length > 0 && ((due.creditorType === 'BANK' && due.creditorUserId === null && ['TAX', 'JAIL_RELEASE'].includes(due.reason))
       || (due.creditorType === 'PLAYER' && due.reason === 'RENT' && due.creditorUserId !== due.debtorUserId
         && snapshot.players.some(player => player.userId === due.creditorUserId))) && typeof due.spaceId === 'string'
     && Number.isSafeInteger(due.amount) && due.amount > 0 && snapshot.phase === 'RESOLVING_SPACE'
@@ -52,6 +52,16 @@ const validRent = snapshot => {
     && (rent.paid === 0 || rent.paid === rent.quote.amount) && nonnegative(rent.creditorBalanceAfter);
 };
 
+const validJail = snapshot => {
+  const event = snapshot.lastJail;
+  if (event == null) return true;
+  return event.gameId === snapshot.gameId && Number.isSafeInteger(event.turnNumber) && event.turnNumber > 0
+    && event.turnNumber <= snapshot.turnNumber && snapshot.players.some(player => player.userId === event.userId)
+    && ['SENT_TO_JAIL', 'RELEASED', 'PAYMENT_PENDING'].includes(event.kind)
+    && Number.isSafeInteger(event.feeAmount) && event.feeAmount > 0 && nonnegative(event.balanceAfter)
+    && event.feePaid === (event.kind === 'RELEASED' ? event.feeAmount : 0);
+};
+
 // Full snapshots are ordered across games/resets within one server instance.
 export const isGameSnapshot = snapshot => !!snapshot
   && ['WAITING', 'STARTED'].includes(snapshot.status)
@@ -61,7 +71,7 @@ export const isGameSnapshot = snapshot => !!snapshot
   && Number.isSafeInteger(snapshot.lobbyGeneration) && snapshot.lobbyGeneration > 0
   && Array.isArray(snapshot.players) && snapshot.players.every(player => validProfile(player) && isBoardPosition(player.position))
   && Array.isArray(snapshot.lobbyPlayers) && snapshot.lobbyPlayers.every(validProfile)
-  && (snapshot.rulesetId == null || snapshot.rulesetId === 'FIRST_PLAYABLE_V1') && validLanding(snapshot) && validObligation(snapshot) && validPurchases(snapshot) && validRent(snapshot)
+  && (snapshot.rulesetId == null || snapshot.rulesetId === 'FIRST_PLAYABLE_V1') && validLanding(snapshot) && validObligation(snapshot) && validPurchases(snapshot) && validRent(snapshot) && validJail(snapshot)
   && (snapshot.status === 'WAITING' ? snapshot.gameId === null && snapshot.revision === 0
     : typeof snapshot.gameId === 'string' && snapshot.gameId.length > 0 && snapshot.revision > 0);
 

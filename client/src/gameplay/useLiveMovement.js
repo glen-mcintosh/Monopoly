@@ -22,7 +22,7 @@ export default function useLiveMovement(game, connected, synchronized) {
     previous.current = { game, key, ready: connected && synchronized };
     const cancel = () => { clearTimeout(timer.current); animation.current = null; setMovement(null); };
     const rolling = game.players.find(player => player.userId === game.lastRoll?.userId);
-    if (!connected || !synchronized || reduced || !key || (before && (before.game.gameId !== game.gameId
+    if (!connected || !synchronized || reduced || !key || game.lastLanding?.kind === 'SENT_TO_JAIL' || (before && (before.game.gameId !== game.gameId
         || before.game.serverInstanceId !== game.serverInstanceId))) { cancel(); return; }
     if (before?.key === key) {
       // An authoritative correction, including Jail placement, interrupts visuals.

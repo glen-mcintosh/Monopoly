@@ -4,7 +4,7 @@ Issue #64 activates the server-owned `FIRST_PLAYABLE_V1` ordinary resolver. An a
 
 Crossing or landing exactly on GO awards the salary once. Fixed taxes are paid to the bank when affordable, including cash earned by that roll. Exact cash is permitted and leaves zero. Unaffordable taxes leave cash unchanged after salary and record the full pending obligation; End Turn and further rolls remain blocked. No negative balance, partial payment or forgiveness is applied. Settlement/elimination is deferred to #68.
 
-Neutral spaces complete automatically. Chance/Chest explicitly draw no card. Unowned ownable spaces now offer [Buy/Pass](property-purchases.md); owned-opponent spaces now apply [rent](property-rent.md); Go To Jail currently performs no transfer. These placeholders are visible in the landing panel and complete the turn until #65–67 implement their decisions. Doubles grant no extra roll.
+Neutral spaces complete automatically. Chance/Chest explicitly draw no card. Unowned ownable spaces now offer [Buy/Pass](property-purchases.md); owned-opponent spaces now apply [rent](property-rent.md); Go To Jail now [transfers directly into Jail](jail-rules.md), with a fixed paid release on the next connected active turn. These placeholders are visible in the landing panel and complete the turn until #65–67 implement their decisions. Doubles grant no extra roll.
 
 ## Snapshot and receipt contract
 
